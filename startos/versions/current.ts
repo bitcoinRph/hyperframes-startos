@@ -1,7 +1,7 @@
 import { IMPOSSIBLE, VersionInfo } from '@start9labs/start-sdk'
 
 export const current = VersionInfo.of({
-  version: '0.8.185:3',
+  version: '0.8.185:4',
   releaseNotes: {
     en_US:
       'Optional VoiceStudio integration. When VoiceStudio is installed on the same server, agents get voicestudio_* tools (MCP and REST) for narration, transcription with word timings, voice cloning, voice design and dubbing with local translation. The audio is saved straight into the project. HyperFrames is unchanged without VoiceStudio. Dub translation with an LLM is available only if the owner turns on Allow LLM translation in the VoiceStudio Dubbing action; it is off by default.',
