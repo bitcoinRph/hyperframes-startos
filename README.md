@@ -51,7 +51,7 @@ One image, built from the `Dockerfile` in this repository (`dockerBuild: {}`), m
 
 | Subcontainer | Daemon   | Command     | Purpose                                                         |
 | ------------ | -------- | ----------- | --------------------------------------------------------------- |
-| `studio`     | `studio` | `hf-studio` | `hyperframes preview <project> --port 3002 --foreground --no-open` with `HYPERFRAMES_PREVIEW_HOST=0.0.0.0` |
+| `studio`     | `studio` | `hf-studio` | `hyperframes preview <project> --port 3002 --foreground --no-open` with `HYPERFRAMES_PREVIEW_HOST=0.0.0.0` and `HYPERFRAMES_PREVIEW_ALLOWED_HOSTS=<every hostname of the studio interface>` (the preview server answers 403 to other Host headers since 0.9.30) |
 | `server`     | `server` | `hf-server` | `node /opt/hyperframes-startos/server/dist/main.js` on port 3100 |
 
 Both daemons are built through `sdk.Daemons.dynamic`, so a change that only affects Studio (the selected project) restarts only Studio. Provider keys and rendering settings are passed as environment variables and restart both.
@@ -153,7 +153,7 @@ Source: `server/`. Hono on `@hono/node-server`, Node 22. OpenAPI 3.1 at `GET /op
 
 Render jobs run through a queue sized by `maxConcurrentRenders`. Records persist under `/data/startos/jobs/`; jobs active during a restart are marked `interrupted`. Output lands in the project's `renders/`; `png-sequence` and `hls` produce directories.
 
-`run_cli` / `POST /api/v1/cli` allow: `add audio beats capture catalog check clean compare compositions docs doctor figma grade-compare history info keyframes lint media-treatment media-use models normalize-audio remove-background render snapshot timeline transcribe tts upgrade`. Refused: `publish cloud lambda cloudrun auth feedback telemetry events preview play present open browser init skills catch-up`, `--docker`, `--file-issue`. `audio` runs its local signal analysis only: the hosted analysis provider needs `HYPERFRAMES_AUDIO_API_URL` and `HYPERFRAMES_AUDIO_API_KEY`, which the image never sets, and Beat This! needs a Python the image does not ship, so nothing is uploaded. `upgrade` is limited to `--check` and `--project` (plus `--json`): bare `upgrade` prompts, and `upgrade --yes` would replace the CLI the image pins.
+`run_cli` / `POST /api/v1/cli` allow: `add audio auto beats capture catalog check clean compare compositions diff docs doctor figma grade-compare history info keyframes lint measure media-treatment media-use memory models normalize-audio remove-background render reverse snapshot templates timeline transcribe tts upgrade`. Refused: `publish share cloud lambda cloudrun auth billing feedback telemetry events preview play present open browser init skills catch-up update`, `--docker`, `--file-issue`. `measure` and `diff` are local analysis of a video file (`measure face` and `measure hands` download MediaPipe and OpenCV models on first use). `memory` keeps agent preferences under `/data/home`. `auto`, `reverse start` and `templates` are HeyGen-hosted: they use the HeyGen API key from the Providers action (interactive `auth login` is not available), spend that account's credits, and `templates pull` and `reverse` need HyperFrames Pro; without a key they fail with upstream's own message. `audio` runs its local signal analysis only: the hosted analysis provider needs `HYPERFRAMES_AUDIO_API_URL` and `HYPERFRAMES_AUDIO_API_KEY`, which the image never sets, and Beat This! needs a Python the image does not ship, so nothing is uploaded. `upgrade` is limited to `--check` and `--project` (plus `--json`): bare `upgrade` prompts, and `upgrade --yes` would replace the CLI the image pins.
 
 `fetch_asset` / `POST /api/v1/projects/:p/fetch` downloads only from public hosts. The server resolves the name, refuses loopback, RFC 1918, link-local (including `169.254.169.254`), multicast, unique-local and `.local`/`.internal`/`.lan`/`.home.arpa` targets, connects to the address it vetted, applies the same rule to every redirect (5 at most), and streams the body to a `.part` file next to the destination with a 512 MiB limit on the bytes that actually arrive (`server/src/util/net.ts`).
 
@@ -263,9 +263,13 @@ state: { store: /data/store.json, studio: /data/startos/studio.json, jobs: /data
 projects: /data/projects/<name>  (index.html, hyperframes.json, renders/, snapshots/)
 skills: served at /skills/ and hyperframes://skills/{skill}/{path}
 backup: volume main minus home/.cache, home/.npm, tmp
-not_available: [publish, cloud, lambda, cloudrun, auth, telemetry, render --docker, whisper, kokoro]
+not_available: [publish, share, cloud, lambda, cloudrun, auth, billing, update, telemetry, render --docker, whisper, kokoro]
 ```
 
+
+## Upgrading to 0.10.29
+
+HyperFrames 0.8.185 → 0.10.29 (179 upstream releases). What changes for this package: `run_cli` gains `measure`, `diff`, `memory` (local) and `auto`, `reverse`, `templates` (HeyGen-hosted, see above); `share`, `billing` and `update` are refused. Two new upstream skills are served (`reverse-any-video`, `style-sampling`, both HyperFrames Pro), nine in all. The preview server refuses Host headers it does not serve since 0.9.30, so `main.ts` passes every hostname of the studio interface in `HYPERFRAMES_PREVIEW_ALLOWED_HOSTS`. A render that loads GSAP from the CDN now uses the copy the CLI ships, so compositions built from the default template render without outbound network. The image moves to Node 22.23.5 (upstream's CLI needs ≥ 22.19) and chrome-headless-shell 158.0.8127.107; the static FFmpeg pin is unchanged. Studio's preview runs sealed by default, a Blur panel joins the right dock and a Share button (HeyGen-hosted review) joins the header; the phone overlay now hides that Share button so Export stays on a 390 px screen, and is verified against the 0.10.29 bundle. The vendored HeyGen skills move to upstream `cbb4f89` (Avatar 6, HeyGen Video 1, voice cloning, the current translation API with SRT/VTT caption files) with the same six deployment edits re-applied (`heygen-skills/README.md`). Existing project paths, credentials, actions and backup layout are unchanged.
 
 ## Upgrading to 0.8.185
 

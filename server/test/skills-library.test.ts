@@ -54,7 +54,7 @@ test('Docker skill assembly serves every current upstream/wrapper skill, all eig
       }
     }
     assert.deepEqual([...names].sort(), expected.sort())
-    const official = ['figma', 'hyperframes', 'hyperframes-cli', 'hyperframes-registry', 'media-use', 'remotion-to-hyperframes', 'slideshow']
+    const official = ['figma', 'hyperframes', 'hyperframes-cli', 'hyperframes-registry', 'media-use', 'remotion-to-hyperframes', 'reverse-any-video', 'slideshow', 'style-sampling']
     assert.deepEqual((await readdir(join(repo, 'hyperframes/skills'), { withFileTypes: true })).filter(e => e.isDirectory()).map(e => e.name).sort(), official)
     for (const name of official) {
       const source = join(repo, 'hyperframes/skills', name)

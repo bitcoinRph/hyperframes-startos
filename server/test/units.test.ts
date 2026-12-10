@@ -48,7 +48,11 @@ test('render args are validated and quoted-free', () => {
 test('run_cli allowlist blocks hosted and interactive commands', () => {
   assertAllowedCli(['timeline', '--json'])
   assertAllowedCli(['audio', '--json'])
-  for (const cmd of ['publish', 'cloud', 'auth', 'preview', 'init', 'feedback', 'telemetry', 'catch-up']) {
+  assertAllowedCli(['measure', 'probe', 'ref.mp4', '--json'])
+  assertAllowedCli(['diff', 'original.mp4', 'renders/final.mp4', '--json'])
+  assertAllowedCli(['memory', '--json'])
+  assertAllowedCli(['templates', 'list'])
+  for (const cmd of ['publish', 'cloud', 'auth', 'preview', 'init', 'feedback', 'telemetry', 'catch-up', 'share', 'billing', 'update']) {
     assert.throws(() => assertAllowedCli([cmd]), /not available/)
   }
   assert.throws(() => assertAllowedCli(['render', '--docker']), /--docker/)

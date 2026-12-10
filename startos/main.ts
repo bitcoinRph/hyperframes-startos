@@ -38,6 +38,13 @@ export const main = sdk.setupMain(async ({ effects }) =>
           ),
         )
         .const()) ?? []
+    // Since HyperFrames 0.9.30 the preview server answers 403 to any Host
+    // header it does not serve. StartOS proxies Studio under its .local, .onion,
+    // LAN and domain names, so every hostname of the studio interface is passed
+    // as an allowed host. Loopback and the container's own addresses pass anyway.
+    const studioHosts = [
+      ...new Set(studioUrls.map((url) => new URL(url).hostname)),
+    ]
     const apiUrls =
       (await sdk.host
         .getOwn(effects, 'api', (host) =>
@@ -99,6 +106,7 @@ export const main = sdk.setupMain(async ({ effects }) =>
           env: {
             ...sharedEnv,
             HYPERFRAMES_PREVIEW_HOST: '0.0.0.0',
+            HYPERFRAMES_PREVIEW_ALLOWED_HOSTS: studioHosts.join(','),
             STUDIO_PORT: String(studioPort),
             STUDIO_PROJECT: studioProject,
           },
