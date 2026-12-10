@@ -29,6 +29,9 @@ import time
 
 DOCTOR_REQUIRED = ('bundled SFX assets', 'heygen on PATH', 'heygen version',
                    'ffmpeg on PATH', 'ffprobe on PATH', 'node version')
+# Checks that pass only with a HeyGen credential. The packed image ships none, so
+# each one that the CLI reports must be false; 'heygen authenticated' must be present.
+DOCTOR_CREDENTIAL = ('heygen authenticated', 'HeyGen sound search')
 
 
 def validate_manifest(m, arch, sha, version):
@@ -73,9 +76,14 @@ def validate_doctor(doctor):
     checks = {c['name']: c for c in doctor.get('checks', [])}
     if doctor.get('ok') is not True or any(checks.get(n, {}).get('ok') is not True for n in DOCTOR_REQUIRED):
         raise ValueError('media-use doctor failed a required local dependency')
-    if any(c.get('ok') is not True and n != 'heygen authenticated' for n, c in checks.items()):
-        raise ValueError('media-use doctor has an unexpected failure')
-    if checks.get('heygen authenticated', {}).get('ok') is not False:
+    # Since HyperFrames 0.10 the doctor also lists free local generators (kokoro, mflux,
+    # codex, ltx) with optional: true; the image ships none and the CLI never fails on them.
+    unexpected = sorted(n for n, c in checks.items()
+                        if c.get('ok') is not True and n not in DOCTOR_CREDENTIAL and c.get('optional') is not True)
+    if unexpected:
+        raise ValueError('media-use doctor has an unexpected failure: ' + ', '.join(unexpected))
+    if checks.get('heygen authenticated', {}).get('ok') is not False or \
+            any(c.get('ok') is not False for n, c in checks.items() if n in DOCTOR_CREDENTIAL):
         raise ValueError('doctor did not demonstrate a credential-free environment')
 
 

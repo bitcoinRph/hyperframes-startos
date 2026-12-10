@@ -34,7 +34,7 @@ Releases are tagged `v<version>` and documented in `hyperframes/releases/v<versi
 8. HeyGen skills (`heygen-skills/`, a vendored copy, not a submodule): follow "Refreshing the copy" in `heygen-skills/README.md` and re-apply the edits listed there.
 9. Run `npm run check`, then in `server/`: `npm ci && npm run check && npm test`.
 10. Run the application production build and a disposable local create/lint/check/snapshot/render smoke. Build both `.s9pk` architectures through reviewed PR CI. Live installation requires independent artifact QA and a verified complete backup; do not install or restart merely to finish source review.
-11. After independent code and artifact QA, merge to `main`. The Tag and Release workflow tags `v<version>` and publishes the `.s9pk` files as a GitHub release (see `README.md`, Releases). A `DEV_KEY` secret is optional; see `README.md`, Releases.
+11. After independent code and artifact QA, merge to `main`. The Tag and Release workflow tags `v<version>` and publishes the `.s9pk` files as a GitHub release (see `README.md`, Releases). A `DEV_KEY` secret is optional; see `README.md`, Releases. The release QA (`.github/scripts/native-package-qa.py`) runs `hyperframes media-use resolve --doctor --json` inside the packed image and fails on any check that is not ok, not flagged `optional: true` and not credential-dependent (`DOCTOR_CREDENTIAL`). When an upstream bump adds a doctor check, run the doctor with the new CLI and extend those lists before merging. The draft release of a version that failed QA stays bound to its commit, so the retry needs the next downstream number.
 
 ## HeyGen CLI dependency
 
