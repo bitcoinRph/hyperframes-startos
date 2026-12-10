@@ -70,7 +70,7 @@ Three skills from [heygen-com/skills](https://github.com/heygen-com/skills), ven
 | Skill               | Use for                                                                          | Needs on the agent's machine                              |
 | ------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------- |
 | `/heygen-avatar`    | A persistent avatar (face + voice) for the agent, the owner or a named character | `heygen` CLI signed in, or the HeyGen MCP server          |
-| `/heygen-video`     | A presenter-led video from an idea or script (HeyGen Video Agent, v3)             | same; 20–45 min per video, billed in HeyGen credits       |
+| `/heygen-video`     | A presenter-led video from an idea or script (HeyGen Video Agent, v3), or a direct Avatar 6 render of an exact script | same; 20–45 min per video, billed in HeyGen credits       |
 | `/heygen-translate` | Dub an existing video into another language with voice clone and lip-sync        | same; billed by source minutes × languages                |
 
 Install them on a local agent with `gh skill install heygen-com/skills <name>` or `npx skills add heygen-com/skills`.

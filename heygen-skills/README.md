@@ -2,7 +2,7 @@
 
 A copy of the three agent skills from [heygen-com/skills](https://github.com/heygen-com/skills): `heygen-avatar`, `heygen-video` and `heygen-translate`. They drive HeyGen's hosted avatar, video and translation products from an agent through the `heygen` CLI or the HeyGen MCP server. They are **not** HyperFrames skills; they are served from this service as a fourth skills tree so an agent connected to the server finds every HeyGen-related skill in one place.
 
-- **Upstream commit:** `1bd5e4d33a028dfed3abf504c5e3dd644fb9ea8a` (master, 2026-07-14; v3.2.0 plus the CLI-correctness fixes #92–#98).
+- **Upstream commit:** `cbb4f89c91d2adb054706d7a0702557ba864a0f5` (master, 2026-12-08; v3.2.0 plus the CLI-correctness fixes #92–#98 and #102: Avatar 6, HeyGen Video 1 and voice cloning via `references/heygen-models.md`, the current translation API with SRT/VTT caption files, 50 MB uploads and 200 MB direct uploads).
 - **License:** MIT, see `LICENSE` (copied from upstream).
 - **Where they run:** on the agent's own machine, like the community skills. This server never runs `heygen`; the `HEYGEN_API_KEY` set in **Configure Provider Keys** is for HyperFrames' own `tts`/`media-use` providers, not for these skills.
 
