@@ -54,6 +54,29 @@ class PackageQATests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.qa.validate_doctor(bad)
 
+    def test_doctor_tolerates_0_10_optional_generators_and_signed_out_sound_search(self):
+        checks = [{'name': n, 'ok': True} for n in self.qa.DOCTOR_REQUIRED]
+        checks.append({'name': 'heygen authenticated', 'ok': False})
+        checks.append({'name': 'HeyGen sound search', 'ok': False})
+        checks += [{'name': n, 'ok': False, 'optional': True} for n in
+                   ['kokoro (local voice)', 'mflux (local image)', 'codex (image)', 'ltx (local video)']]
+        self.qa.validate_doctor({'ok': True, 'checks': checks})
+        # An optional generator that happens to be present is not a failure either.
+        present = copy.deepcopy(checks)
+        next(c for c in present if c['name'] == 'codex (image)')['ok'] = True
+        self.qa.validate_doctor({'ok': True, 'checks': present})
+        # A failing check without the optional flag is still unexpected, and the error names it.
+        bad = copy.deepcopy(checks)
+        del next(c for c in bad if c['name'] == 'ltx (local video)')['optional']
+        with self.assertRaisesRegex(ValueError, 'unexpected failure: ltx \\(local video\\)'):
+            self.qa.validate_doctor({'ok': True, 'checks': bad})
+        # A credential-dependent check that passes means a credential leaked into the image.
+        for name in self.qa.DOCTOR_CREDENTIAL:
+            leaked = copy.deepcopy(checks)
+            next(c for c in leaked if c['name'] == name)['ok'] = True
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self.qa.validate_doctor({'ok': True, 'checks': leaked})
+
     def test_tree_inventory_binds_bytes_and_symlink_targets(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
