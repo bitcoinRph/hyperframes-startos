@@ -3,8 +3,8 @@
  *
  * Upstream Studio keeps a 360 px preview plus two 120 px side columns, so any
  * viewport under 600 px overflows and clips by design. On such screens this
- * sheet lets the header wrap, hides the desktop-app button, and makes room for
- * the bar that studio-mobile.js adds. Nothing here applies at 600 px and up.
+ * sheet lets the header wrap, hides the desktop-app and Share buttons, and
+ * makes room for the bar that studio-mobile.js adds. Nothing here applies at 600 px and up.
  */
 @media (max-width: 599px) {
   #root > div > div:first-child {
@@ -14,7 +14,8 @@
     row-gap: 0.25rem;
     padding-block: 0.25rem;
   }
-  [data-testid="header-open-in-desktop"] {
+  [data-testid="header-open-in-desktop"],
+  [data-hf-startos-hidden] {
     display: none !important;
   }
   #root > div {

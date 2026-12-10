@@ -2,7 +2,7 @@
 
 Ready-made skills for AI agents that make video with this HyperFrames server. Two sets live here (the community and HeyGen trees below come from their own directories):
 
-1. **Upstream HyperFrames skills** (7). They are the official skills from [heygen-com/hyperframes](https://github.com/heygen-com/hyperframes) at the version this package wraps. They are in the `hyperframes/skills/` submodule of this repository, and the service serves the same files at `/skills/<name>/` and as MCP resources (`hyperframes://skills/<name>/SKILL.md`). Do not copy them into this directory. Update them by moving the submodule (see `UPDATING.md`).
+1. **Upstream HyperFrames skills** (9). They are the official skills from [heygen-com/hyperframes](https://github.com/heygen-com/hyperframes) at the version this package wraps. They are in the `hyperframes/skills/` submodule of this repository, and the service serves the same files at `/skills/<name>/` and as MCP resources (`hyperframes://skills/<name>/SKILL.md`). Do not copy them into this directory. Update them by moving the submodule (see `UPDATING.md`).
 2. **StartOS skills** (this directory). They teach an agent how to use the upstream skills **through this server**, where the agent has no local shell on the machine that renders.
 
 Install into a local agent with the skills CLI, or point the agent at the served copies:
@@ -28,7 +28,7 @@ curl -H "Authorization: Bearer $HF_API_KEY" https://<api-address>/skills/hyperfr
 
 ## Upstream skills (served from the service)
 
-Upstream 0.8.185 consolidated 21 standalone skills into **seven** complete trees. Removed slugs are not served from older releases.
+Upstream 0.8.185 consolidated 21 standalone skills into seven complete trees; 0.10.29 adds two, **nine** in all. Removed slugs are not served from older releases.
 
 | Skill | Purpose |
 | --- | --- |
@@ -39,6 +39,8 @@ Upstream 0.8.185 consolidated 21 standalone skills into **seven** complete trees
 | `/figma` | Figma import (optional token) |
 | `/remotion-to-hyperframes` | Remotion migration |
 | `/slideshow` | Interactive decks |
+| `/reverse-any-video` | Rebuild a video file as an editable project, checked frame by frame (`measure`, `diff`); the HeyGen session it opens with `reverse start` needs the owner's HeyGen key and HyperFrames Pro |
+| `/style-sampling` | A new episode in one of five proven video styles from a Pro style template (`templates pull`); same account requirements |
 
 The entire matching upstream tree is copied, including supporting references, scripts and assets. On this server shell commands become tool calls; `/hyperframes-server` carries the mapping. Older community instructions may name retired standalone skills; use `hyperframes/references/` instead of installing stale skills to restore an old count.
 

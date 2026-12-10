@@ -127,8 +127,10 @@ export function parseJsonOutput(stdout: string): unknown {
 }
 
 /**
- * Subcommands `run_cli` may invoke. Interactive account management, publishing,
- * telemetry and desktop hand-off stay out. Allowed media-use/tts/capture commands
+ * Subcommands `run_cli` may invoke. Interactive account management (`auth`,
+ * `billing`), publishing and review sharing (`publish`, `share`), telemetry,
+ * desktop hand-off (`open`, `catch-up`) and `update`, which would replace the
+ * CLI and skills this image pins, stay out. Allowed media-use/tts/capture commands
  * may contact optional providers when configured: this is a trusted-agent API,
  * not a guarantee that every subcommand is offline or cost-free.
  */
@@ -150,6 +152,21 @@ export const allowedCliCommands = new Set([
   // HYPERFRAMES_AUDIO_API_KEY) and Beat This! (a configured Python) are
   // unavailable in this image, so `audio` reads the file and never uploads it.
   'audio',
+  // Video measurement and scoring, all local. `measure face` and `measure hands`
+  // download MediaPipe and OpenCV models on first use, as cutout models do.
+  'measure',
+  'diff',
+  // Per-machine agent preferences under $HOME; nothing leaves the volume.
+  'memory',
+  // Hosted HeyGen workflows: the Auto plan/fit/look models and HeyGen
+  // transcription (`auto`), the reverse-any-video session (`reverse start`) and
+  // Pro style templates (`templates`). They need the HeyGen API key from the
+  // Providers action, and they spend that account's credits. Interactive
+  // `auth login` is not available here, so a missing or free account fails
+  // with upstream's own message.
+  'auto',
+  'reverse',
+  'templates',
   'normalize-audio',
   'media-treatment',
   'media-use',

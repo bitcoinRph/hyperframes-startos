@@ -73,8 +73,19 @@
     fire(button)
   }
 
+  // Since 0.10.29 the header carries a Share button (HeyGen-hosted review,
+  // which this service does not run) beside Export; at 390 px it pushes Export
+  // off the screen. The button is marked here and hidden by the sheet.
+  function hideShare() {
+    const header = document.querySelector('#root > div > div:first-child')
+    for (const button of header?.querySelectorAll('button') ?? []) {
+      if (button.textContent.trim() === 'Share') button.dataset.hfStartosHidden = 'share'
+    }
+  }
+
   let bar = null
   function refresh() {
+    hideShare()
     if (!bar) return
     for (const button of bar.querySelectorAll('button[data-group]')) {
       const group = groupWith(button.dataset.group)

@@ -8,15 +8,15 @@
 #
 # HYPERFRAMES_VERSION must match `version` in startos/versions/current.ts and
 # the `hyperframes` submodule tag. See UPDATING.md.
-FROM node:22.23.3-bookworm-slim AS base
+FROM node:22.23.5-bookworm-slim AS base
 
-ARG HYPERFRAMES_VERSION=0.8.185
+ARG HYPERFRAMES_VERSION=0.10.29
 # Set by `docker buildx build --platform`; picks the headless-shell source.
 ARG TARGETARCH=amd64
 # chrome-for-testing publishes no linux-arm64 build; Playwright ships a pinned
 # arm64 headless shell (Google's build). Same pins as upstream.
 ARG PLAYWRIGHT_VERSION=1.61.1
-ARG CHROME_HEADLESS_SHELL_VERSION=156.0.8078.47
+ARG CHROME_HEADLESS_SHELL_VERSION=158.0.8127.107
 ARG PUPPETEER_BROWSERS_VERSION=3.2.2
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -129,7 +129,7 @@ COPY assets/hf-studio assets/hf-server /usr/local/bin/
 RUN chmod +x /usr/local/bin/hf-studio /usr/local/bin/hf-server
 
 ENV HF_SKILLS_DIRS=/opt/hyperframes/skills:/opt/hyperframes-startos/skills:/opt/hyperframes-community/skills:/opt/heygen-skills/skills
-ENV HF_SERVER_VERSION=0.2.2
+ENV HF_SERVER_VERSION=0.3.1
 ENV HOME=/data/home
 ENV HYPERFRAMES_PROJECTS_DIR=/data/projects
 ENV HF_STATE_DIR=/data/startos
