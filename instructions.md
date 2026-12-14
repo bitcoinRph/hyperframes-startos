@@ -72,7 +72,7 @@ Analytics and automatic update checks are disabled. The executable updates only 
 
 ## Upgrading to 0.10.42
 
-The local render check in `doctor --json` now reports whether the render setup is ready. Large blur effects and multi-worker WebM renders are faster. `check` and `play` can use audio from an MP4. This update does not change how you sign in or where your projects live. Hosted HeyGen work can still use credits; ask before starting it. Check your backup and a test render before updating a service with saved projects.
+HyperFrames moves from 0.10.29 to 0.10.42. Your projects, credentials, actions and backups are unchanged, and your agent's tools and skills are the same. Renders with large blurs and multi-worker WebM renders are faster, and a long-running render process no longer leaks memory between renders. `snapshot` can capture a single HTML file, and `check` names compositions that `index.html` does not mount. Studio has a redesigned player scrubber. As always, hosted HeyGen work spends that account's credits.
 
 ## Upgrading to 0.10.29
 
