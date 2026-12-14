@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
-import { resolve } from 'node:path'
+import { lstatSync, realpathSync } from 'node:fs'
+import { relative, resolve, sep } from 'node:path'
 import { config } from '../config.js'
 
 export type CliResult = {
@@ -233,14 +234,13 @@ function pathValue(arg: string): string {
 /**
  * `run_cli` passes arguments verbatim, and any of them may be a path: the
  * positional project directory, an output flag, a file another flag reads.
- * Keep every one inside the directory the command runs in (the project, or
- * the projects root), so no command of any upstream version can read or write
- * the server state in /data/startos, the agent home or another project. One
- * rule, checked lexically: no `..` segment, and an absolute path must lie
- * under the working directory.
+ * Reject traversal, outside absolute paths and symlink components before spawn.
+ * This is a pre-spawn check, not an OS sandbox: concurrent filesystem mutation
+ * between this check and CLI open still needs a separate isolation boundary.
  */
 export function assertPathsInside(args: string[], cwd: string): void {
   const root = resolve(cwd)
+  if (realpathSync(root) !== root) throw new Error('run_cli working directory must not be a symlink')
   for (const arg of args.slice(1)) {
     const value = pathValue(arg)
     if (value.split('/').includes('..')) {
@@ -249,6 +249,21 @@ export function assertPathsInside(args: string[], cwd: string): void {
     if (value.startsWith('/')) {
       const abs = resolve(value)
       if (abs !== root && !abs.startsWith(`${root}/`)) throw new Error(`${arg}: absolute paths must lie inside ${root}`)
+    }
+    // A lexical match is not enough: a project may contain a link to server
+    // state or a different project. Refuse even dangling links before spawn.
+    const abs = resolve(root, value)
+    const rel = relative(root, abs)
+    let part = root
+    for (const segment of rel.split(sep)) {
+      if (!segment || segment === '.') continue
+      part = resolve(part, segment)
+      try {
+        if (lstatSync(part).isSymbolicLink()) throw new Error(`${arg}: symlink paths are not allowed in run_cli`)
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') break
+        throw err
+      }
     }
   }
 }
