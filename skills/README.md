@@ -28,7 +28,7 @@ curl -H "Authorization: Bearer $HF_API_KEY" https://<api-address>/skills/hyperfr
 
 ## Upstream skills (served from the service)
 
-Upstream 0.8.185 consolidated 21 standalone skills into seven complete trees; 0.10.29 adds two, **nine** in all. Removed slugs are not served from older releases.
+Upstream 0.8.185 consolidated 21 standalone skills into seven complete trees; 0.10.29 added two, and 0.10.42 still serves **nine** in all. Removed slugs are not served from older releases.
 
 | Skill | Purpose |
 | --- | --- |

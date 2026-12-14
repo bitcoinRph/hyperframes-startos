@@ -10,7 +10,7 @@
 # the `hyperframes` submodule tag. See UPDATING.md.
 FROM node:22.23.5-bookworm-slim AS base
 
-ARG HYPERFRAMES_VERSION=0.10.29
+ARG HYPERFRAMES_VERSION=0.10.42
 # Set by `docker buildx build --platform`; picks the headless-shell source.
 ARG TARGETARCH=amd64
 # chrome-for-testing publishes no linux-arm64 build; Playwright ships a pinned
