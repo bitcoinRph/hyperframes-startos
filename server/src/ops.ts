@@ -199,7 +199,7 @@ export type CliRunResult = {
 // Snapshot's describe is a string, not a boolean: any non-"false" value uploads.
 // Match citty 0.2.2's node:util parser string operands, including output's alias.
 const snapshotStringOptions = Object.fromEntries(
-  ['output', 'o', 'frames', 'at', 'range', 'composition', 'timeout', 'angle', 'zoom', 'zoom-scale', 'zoomScale', 'against', 'describe']
+  ['output', 'o', 'out', 'output-dir', 'elements', 'frames', 'at', 'range', 'composition', 'timeout', 'angle', 'zoom', 'zoom-scale', 'zoomScale', 'against', 'describe']
     .map(name => [name, { type: 'string' as const, ...(name === 'output' ? { short: 'o' } : {}) }]),
 )
 

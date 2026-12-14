@@ -202,6 +202,21 @@ export function assertAllowedCli(args: string[]): void {
   }
   if (args.some((a) => a === '--docker' || a.startsWith('--docker='))) throw new Error('--docker is not available inside the service')
   if (args.some((a) => a === '--file-issue' || a.startsWith('--file-issue='))) throw new Error('--file-issue publishes the project; refused')
+  // Generic run_cli cannot confine arbitrary output paths. Dedicated snapshot,
+  // render and catalog tools choose outputs under the authenticated project.
+  const unsafeWriteFlags: Record<string, readonly string[]> = {
+    snapshot: ['--elements', '--output', '-o', '--out', '--output-dir'],
+    render: ['--output', '-o', '--out', '--output-dir'],
+    add: ['--dir', '--force'],
+  }
+  const unsafe = unsafeWriteFlags[command] ?? []
+  if (args.slice(1).some((a) => unsafe.some((flag) =>
+    a === flag || a.startsWith(`${flag}=`) || (flag === '-o' && a.startsWith('-o'))
+  ))) throw new Error(`${command}: output and overwrite flags require a project-scoped tool`)
+  // Upstream snapshot now walks outside the project for a single HTML target.
+  if (command === 'snapshot' && args.slice(1).some((a) => /\.html?$/i.test(a))) {
+    throw new Error('snapshot: HTML file targets require a project-scoped tool')
+  }
   const flagRule = flagRules[command]
   if (flagRule) {
     const flags = args.slice(1)
