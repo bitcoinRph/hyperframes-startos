@@ -15,6 +15,8 @@ import tempfile
 from urllib.parse import quote
 
 ARCHES = ('x86_64', 'aarch64')
+# Independently approved Satoshi publisher identity; never load from release QA.
+APPROVED_STABLE_SIGNER_SHA256 = '1275c4ddc07dcbb0b7f279a94d2474f2ed7eb7a71fbd7f2e1f4794f3aac5a107'
 
 
 def digest(path):
@@ -217,7 +219,9 @@ class Delivery:
                 self.bundle(arch, directory)
                 signers.add(json.loads((directory/'qa.json').read_text())['signer']['public_key_hex'])
             if self.mode == 'stable' and len(signers) != 1:
-                raise ValueError('stable architectures must share the existing developer signing identity')
+                raise ValueError('stable architectures must share the approved publisher identity')
+            if self.mode == 'stable' and hashlib.sha256(bytes.fromhex(next(iter(signers)))).hexdigest() != APPROVED_STABLE_SIGNER_SHA256:
+                raise ValueError('stable signer does not match the approved publisher identity')
         if self.mode == 'stable':
             if self.api.tag_sha(self.tag) is None:
                 self.api.create_tag(self.tag, self.sha)

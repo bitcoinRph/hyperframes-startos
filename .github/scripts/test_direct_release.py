@@ -7,6 +7,7 @@ import unittest
 
 SCRIPT = Path(__file__).with_name('direct-release.py')
 SHA = 'a' * 40
+APPROVED_PUBLIC_KEY = '469aee1d1d9a29cd93d806bc8767377855a82298a36eee6003e570ee97da8723'
 
 class FakeGitHub:
     def __init__(self):
@@ -52,6 +53,7 @@ class DeliveryTests(unittest.TestCase):
         spec.loader.exec_module(cls.m)
     def setUp(self):
         self.assertTrue(SCRIPT.exists(), 'direct-release.py implementation missing')
+        self.assertEqual(hashlib.sha256(bytes.fromhex(APPROVED_PUBLIC_KEY)).hexdigest(), self.m.APPROVED_STABLE_SIGNER_SHA256)
         self.api = FakeGitHub()
         self.d = self.m.Delivery(self.api, SHA, '0.8.185:0', 'rc')
     def bundle(self, root, arch):
@@ -62,7 +64,7 @@ class DeliveryTests(unittest.TestCase):
         qa = {'schema': 1, 'status': 'passed', 'sha': SHA, 'version': '0.8.185:0', 'arch': arch,
               'package': {'name': package, 'sha256': hashlib.sha256((path/package).read_bytes()).hexdigest(), 'size': (path/package).stat().st_size},
               'paid_generation': False, 'network': 'none',
-              'signer': {'public_key_hex': 'c'*64, 'signature_hex': 'd'*128}}
+              'signer': {'public_key_hex': APPROVED_PUBLIC_KEY, 'signature_hex': 'd'*128}}
         (path/'qa.json').write_text(json.dumps(qa))
         (path/'SHA256SUMS').write_text(''.join(f'{hashlib.sha256((path/n).read_bytes()).hexdigest()}  {n}\n' for n in [package, 'qa.json']))
         return path
@@ -144,6 +146,22 @@ class DeliveryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 stable.finalize(rid)
         self.assertTrue(self.api.get(rid)['draft'])
+
+    def test_stable_identical_but_unapproved_signers_cannot_publish(self):
+        stable = self.m.Delivery(self.api, SHA, '0.8.185:0', 'stable')
+        rid = stable.prepare()
+        with tempfile.TemporaryDirectory() as temp:
+            for arch in ('x86_64', 'aarch64'):
+                path = self.bundle(Path(temp), arch)
+                qa = json.loads((path/'qa.json').read_text())
+                qa['signer']['public_key_hex'] = 'c'*64
+                (path/'qa.json').write_text(json.dumps(qa))
+                (path/'SHA256SUMS').write_text(''.join(f'{hashlib.sha256((path/n).read_bytes()).hexdigest()}  {n}\n' for n in [f'hyperframes_{arch}.s9pk', 'qa.json']))
+                stable.upload(rid, arch, path)
+            with self.assertRaisesRegex(ValueError, 'approved publisher'):
+                stable.finalize(rid)
+        self.assertTrue(self.api.get(rid)['draft'])
+        self.assertNotIn(('publish', rid), self.api.calls)
 
     def test_unknown_asset_rejected(self):
         rid = self.d.prepare()
