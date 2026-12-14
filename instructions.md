@@ -72,7 +72,7 @@ Analytics and automatic update checks are disabled. The executable updates only 
 
 ## Upgrading to 0.10.42
 
-HyperFrames moves from 0.10.29 to 0.10.42. Your projects, credentials, actions and backups are unchanged, and your agent's tools and skills are the same. Back up your projects before updating. The agent's generic command tool now keeps every file path inside the project it works in. Renders with large blurs and multi-worker WebM renders are faster, and a long-running render process no longer leaks memory between renders. `snapshot` can capture a single HTML file, and `check` names compositions that `index.html` does not mount. Studio has a redesigned player scrubber. As always, hosted HeyGen work spends that account's credits.
+The packaged HyperFrames CLI moves to 0.10.42. This package keeps the same project paths and action IDs. Back up your projects and test a restore before updating. After the update, check your projects, keys and prior renders. The agent's generic command tool blocks known unsafe output paths. This check is not a sandbox. Renders with large blurs and multi-worker WebM renders are faster, and a long-running render process no longer leaks memory between renders. `snapshot` can capture a single HTML file, and `check` names compositions that `index.html` does not mount. Studio has a redesigned player scrubber. As always, hosted HeyGen work spends that account's credits.
 
 ## Upgrading to 0.10.29
 
