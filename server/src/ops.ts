@@ -203,7 +203,7 @@ const snapshotStringOptions = Object.fromEntries(
     .map(name => [name, { type: 'string' as const, ...(name === 'output' ? { short: 'o' } : {}) }]),
 )
 
-function snapshotConsentArgs(args: string[]): string[] {
+export function snapshotConsentArgs(args: string[]): string[] {
   let describe: string | undefined
   const normalized = [args[0]]
   for (let i = 1; i < args.length; i++) {
