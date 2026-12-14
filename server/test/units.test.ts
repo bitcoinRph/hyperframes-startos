@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { buildRenderArgs } from '../src/jobs.ts'
 import { frontmatterDescription } from '../src/skills.ts'
-import { assertAllowedCli, parseJsonOutput } from '../src/util/cli.ts'
+import { assertAllowedCli, assertPathsInside, parseJsonOutput } from '../src/util/cli.ts'
 import { assertProjectName, resolveInside } from '../src/util/paths.ts'
 
 test('project names are constrained', () => {
@@ -56,6 +56,32 @@ test('run_cli allowlist blocks hosted and interactive commands', () => {
     assert.throws(() => assertAllowedCli([cmd]), /not available/)
   }
   assert.throws(() => assertAllowedCli(['render', '--docker']), /--docker/)
+})
+
+test('run_cli keeps every path inside the working directory', () => {
+  const cwd = '/data/projects/demo'
+  assertPathsInside(['snapshot', '.', '--elements', 'elements.json', '--json'], cwd)
+  assertPathsInside(['render', '/data/projects/demo/compositions/intro.html', '-o/data/projects/demo/renders/a.mp4'], cwd)
+  assertPathsInside(['render', '--variables', '{"title":"a/b"}', '--vp9-cpu-used=-8', '--'], cwd)
+  assertPathsInside(['lint', '/data/projects/other'], '/data/projects')
+  for (const args of [
+    ['snapshot', '--elements', '/data/startos/store.json'],
+    ['snapshot', '--elements=/data/startos/store.json'],
+    ['snapshot', '../other'],
+    ['render', '-o/data/projects/other/x.mp4'],
+    ['render', '-o=/data/home/x.mp4'],
+    ['render', '--frames-cache-dir=/data/projects/demo/../cache'],
+    ['add', 'logo', '--dir', '/data/projects'],
+    ['clean', '..'],
+    ['lint', '/data/projects/demo2'],
+  ]) {
+    assert.throws(() => assertPathsInside(args, cwd), /inside|leave/, args.join(' '))
+  }
+  // snapshot's output directory is emptied by upstream, so run_cli refuses it even inside the project.
+  for (const args of [['snapshot', '--output', 'snaps'], ['snapshot', '-o', 'snaps'], ['snapshot', '-osnaps'], ['snapshot', '--out=snaps'], ['snapshot', '--output-dir', 'snaps']]) {
+    assert.throws(() => assertAllowedCli(args), /snapshot tool/, args.join(' '))
+  }
+  assertAllowedCli(['snapshot', 'compositions/intro.html', '--elements', 'elements.json', '--json'])
 })
 
 test('run_cli upgrade cannot replace the pinned CLI', () => {

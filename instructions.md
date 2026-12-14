@@ -72,7 +72,7 @@ Analytics and automatic update checks are disabled. The executable updates only 
 
 ## Upgrading to 0.10.42
 
-HyperFrames moves from 0.10.29 to 0.10.42. The package keeps the same project and credential storage, actions and agent skills. Back up your projects before updating. Renders with large blurs and multi-worker WebM renders are faster, and a long-running render process no longer leaks memory between renders. Upstream `snapshot` can capture a single HTML file, but the agent's generic `run_cli` blocks that unscoped form and `--elements`; use the project-scoped snapshot tool. `check` names compositions that `index.html` does not mount. Studio has a redesigned player scrubber. As always, hosted HeyGen work spends that account's credits.
+HyperFrames moves from 0.10.29 to 0.10.42. Your projects, credentials, actions and backups are unchanged, and your agent's tools and skills are the same. Back up your projects before updating. The agent's generic command tool now keeps every file path inside the project it works in. Renders with large blurs and multi-worker WebM renders are faster, and a long-running render process no longer leaks memory between renders. `snapshot` can capture a single HTML file, and `check` names compositions that `index.html` does not mount. Studio has a redesigned player scrubber. As always, hosted HeyGen work spends that account's credits.
 
 ## Upgrading to 0.10.29
 

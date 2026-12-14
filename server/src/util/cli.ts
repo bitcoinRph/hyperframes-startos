@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { resolve } from 'node:path'
 import { config } from '../config.js'
 
 export type CliResult = {
@@ -202,20 +203,11 @@ export function assertAllowedCli(args: string[]): void {
   }
   if (args.some((a) => a === '--docker' || a.startsWith('--docker='))) throw new Error('--docker is not available inside the service')
   if (args.some((a) => a === '--file-issue' || a.startsWith('--file-issue='))) throw new Error('--file-issue publishes the project; refused')
-  // Generic run_cli cannot confine arbitrary output paths. Dedicated snapshot,
-  // render and catalog tools choose outputs under the authenticated project.
-  const unsafeWriteFlags: Record<string, readonly string[]> = {
-    snapshot: ['--elements', '--output', '-o', '--out', '--output-dir'],
-    render: ['--output', '-o', '--out', '--output-dir'],
-    add: ['--dir', '--force'],
-  }
-  const unsafe = unsafeWriteFlags[command] ?? []
-  if (args.slice(1).some((a) => unsafe.some((flag) =>
-    a === flag || a.startsWith(`${flag}=`) || (flag === '-o' && a.startsWith('-o'))
-  ))) throw new Error(`${command}: output and overwrite flags require a project-scoped tool`)
-  // Upstream snapshot now walks outside the project for a single HTML target.
-  if (command === 'snapshot' && args.slice(1).some((a) => /\.html?$/i.test(a))) {
-    throw new Error('snapshot: HTML file targets require a project-scoped tool')
+  // Upstream `snapshot` empties its output directory unless --keep is given,
+  // so a chosen directory inside the project is still a deletion. The snapshot
+  // tool picks a fresh snapshots/<timestamp> directory instead.
+  if (command === 'snapshot' && args.slice(1).some((a) => snapshotOutputFlags.some((flag) => a === flag || a.startsWith(`${flag}=`) || (flag === '-o' && a.startsWith('-o'))))) {
+    throw new Error('snapshot: --output empties the directory it names; use the snapshot tool, which writes a new snapshots/<timestamp> directory')
   }
   const flagRule = flagRules[command]
   if (flagRule) {
@@ -223,6 +215,41 @@ export function assertAllowedCli(args: string[]): void {
     const bad = flags.find((a) => !flagRule.allowed.has(a))
     if (bad !== undefined) throw new Error(`${command} ${bad}: ${flagRule.reason}`)
     if (!flags.some((a) => flagRule.requireOne.has(a))) throw new Error(`${command}: ${flagRule.reason}`)
+  }
+}
+
+const snapshotOutputFlags = ['--output', '-o', '--out', '--output-dir']
+
+/** The path a CLI argument carries: `--flag=value`, `-fvalue`, or the argument itself. */
+function pathValue(arg: string): string {
+  if (arg.startsWith('--')) {
+    const eq = arg.indexOf('=')
+    return eq === -1 ? arg : arg.slice(eq + 1)
+  }
+  if (/^-[A-Za-z]/.test(arg) && arg.length > 2) return arg.slice(2).replace(/^=/, '')
+  return arg
+}
+
+/**
+ * `run_cli` passes arguments verbatim, and any of them may be a path: the
+ * positional project directory, an output flag, a file another flag reads.
+ * Keep every one inside the directory the command runs in (the project, or
+ * the projects root), so no command of any upstream version can read or write
+ * the server state in /data/startos, the agent home or another project. One
+ * rule, checked lexically: no `..` segment, and an absolute path must lie
+ * under the working directory.
+ */
+export function assertPathsInside(args: string[], cwd: string): void {
+  const root = resolve(cwd)
+  for (const arg of args.slice(1)) {
+    const value = pathValue(arg)
+    if (value.split('/').includes('..')) {
+      throw new Error(`${arg}: ".." would leave the working directory; run_cli keeps every path inside ${root}`)
+    }
+    if (value.startsWith('/')) {
+      const abs = resolve(value)
+      if (abs !== root && !abs.startsWith(`${root}/`)) throw new Error(`${arg}: absolute paths must lie inside ${root}`)
+    }
   }
 }
 

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { config } from './config.js'
 import { projectJson, requireProject } from './projects.js'
-import { assertAllowedCli, parseJsonOutput, runCli } from './util/cli.js'
+import { assertAllowedCli, assertPathsInside, parseJsonOutput, runCli } from './util/cli.js'
 import { ApiError, badRequest } from './util/errors.js'
 import { resolveInside } from './util/paths.js'
 import { voicestudioConfigured } from './voicestudio.js'
@@ -231,13 +231,14 @@ function snapshotConsentArgs(args: string[]): string[] {
 }
 
 export async function runAllowedCli(project: string | undefined, args: string[], timeoutMs?: number): Promise<CliRunResult> {
+  const cwd = project ? await requireProject(project) : config.projectsDir
   try {
     assertAllowedCli(args)
+    assertPathsInside(args, cwd)
     if (args[0] === 'snapshot') args = snapshotConsentArgs(args)
   } catch (err) {
     throw badRequest(err instanceof Error ? err.message : String(err))
   }
-  const cwd = project ? await requireProject(project) : config.projectsDir
   const timeout = timeoutMs === undefined ? 10 * 60_000 : intArg(timeoutMs, 1000, 60 * 60_000)
   const result = await runCli(args, { cwd, timeoutMs: timeout })
   return {
