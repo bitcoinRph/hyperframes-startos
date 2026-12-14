@@ -61,7 +61,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertLess(native.index('restore-bundle'), sign)
         self.assertLess(sign, native.index('native-package-qa.py'))
         self.assertIn('shell: /usr/bin/python3 -I -S -B {0}', native[sign:native.index('native-package-qa.py')])
-        self.assertIn("environment: ${{ needs.checks.outputs.mode == 'stable' && 'stable-signing' || '' }}", native)
+        self.assertIn("environment: ${{ needs.checks.outputs.mode == 'stable' && 'stable-signing' || 'rc-no-key' }}", native)
 
     def test_publisher_key_reaches_only_stable_sign_step(self):
         text = (ROOT/'.github/workflows/directRelease.yml').read_text()
@@ -74,7 +74,7 @@ class WorkflowTests(unittest.TestCase):
         text = (ROOT/'.github/workflows/directRelease.yml').read_text()
         checks = text.split('\n  prepare:\n')[0]
         self.assertIn('isolated-signer.py export-bundle', checks)
-        self.assertIn('bundle_gz_b64: ${{ steps.bundle.outputs.bundle_gz_b64 }}', checks)
+        self.assertIn('bundle_xz_b64: ${{ steps.bundle.outputs.bundle_xz_b64 }}', checks)
 
     def test_key_dir_never_tracked_or_in_image_context(self):
         ignore = (ROOT/'.dockerignore').read_text().splitlines()

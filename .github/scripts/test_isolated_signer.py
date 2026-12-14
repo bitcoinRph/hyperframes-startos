@@ -198,10 +198,10 @@ class ContractTests(unittest.TestCase):
             signer.export_bundle(pins, tmp / 'out')
             values = dict(line.split('=', 1) for line in (tmp / 'out').read_text().splitlines())
             shutil.rmtree(tmp / 'javascript')
-            signer.restore_bundle(pins, values['bundle_gz_b64'], values['bundle_sha256'])
+            signer.restore_bundle(pins, values['bundle_xz_b64'], values['bundle_sha256'])
             self.assertEqual((tmp / signer.BUNDLE).read_bytes(), b'x' * 1000)
             with self.assertRaises(signer.Refused):
-                signer.restore_bundle({'bundle_sha256': '0' * 64}, values['bundle_gz_b64'], values['bundle_sha256'])
+                signer.restore_bundle({'bundle_sha256': '0' * 64}, values['bundle_xz_b64'], values['bundle_sha256'])
             (tmp / signer.BUNDLE).write_bytes(b'tampered')
             with self.assertRaises(signer.Refused):
                 signer.export_bundle(pins, tmp / 'out2')

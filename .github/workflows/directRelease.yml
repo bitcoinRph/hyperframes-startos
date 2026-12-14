@@ -41,7 +41,7 @@ jobs:
       version: ${{ steps.identity.outputs.version }}
       mode: ${{ steps.identity.outputs.mode }}
       bundle_sha256: ${{ steps.bundle.outputs.bundle_sha256 }}
-      bundle_gz_b64: ${{ steps.bundle.outputs.bundle_gz_b64 }}
+      bundle_xz_b64: ${{ steps.bundle.outputs.bundle_xz_b64 }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -127,7 +127,7 @@ jobs:
           - { target: arm, arch: aarch64, runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.runner }}
     # Stable signing reads DEV_KEY from this protected environment; RC gets none.
-    environment: ${{ needs.checks.outputs.mode == 'stable' && 'stable-signing' || '' }}
+    environment: ${{ needs.checks.outputs.mode == 'stable' && 'stable-signing' || 'rc-no-key' }}
     # GitHub scopes tokens by job, not step. Exposed as GH_TOKEN only to the
     # uploader after QA; checkout does not persist it. No fork/PR job runs here.
     # Fresh signer job: no mutable action, package-manager lifecycle, Makefile or
@@ -149,7 +149,7 @@ jobs:
       - name: Restore reviewed no-key JS bundle
         env:
           BUNDLE_SHA256: ${{ needs.checks.outputs.bundle_sha256 }}
-          BUNDLE_GZ_B64: ${{ needs.checks.outputs.bundle_gz_b64 }}
+          BUNDLE_XZ_B64: ${{ needs.checks.outputs.bundle_xz_b64 }}
         run: /usr/bin/python3 -I -S -B .github/scripts/isolated-signer.py restore-bundle
       - name: Sign at the isolated key boundary
         # Python -I -S -B: no BASH_ENV, no site hooks. The script pops DEV_KEY

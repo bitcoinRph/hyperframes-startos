@@ -13,7 +13,6 @@ Subcommands:
 RC runs never receive the publisher key; they sign with a throwaway key.
 """
 import base64
-import gzip
 import hashlib
 import io
 import json
@@ -155,15 +154,19 @@ def fingerprint(raw):
 def export_bundle(pins, output_path):
     if sha256_file(BUNDLE) != pins['bundle_sha256']:
         raise Refused('no-key bundle differs from the reviewed pin; repin after review')
-    blob = base64.b64encode(gzip.compress(BUNDLE.read_bytes(), 9, mtime=0)).decode()
+    blob = base64.b64encode(lzma.compress(BUNDLE.read_bytes(), preset=9)).decode()
+    # GitHub estimates job outputs as UTF-16 and caps one job near 1 MB.
+    # Reserve room for the other outputs and fail before dispatching sign jobs.
+    if len(blob) * 2 + 4096 >= 1_000_000:
+        raise Refused('no-key bundle exceeds the bounded job-output budget')
     with open(output_path, 'a') as f:
-        f.write(f"bundle_sha256={pins['bundle_sha256']}\nbundle_gz_b64={blob}\n")
+        f.write(f"bundle_sha256={pins['bundle_sha256']}\nbundle_xz_b64={blob}\n")
 
 
 def restore_bundle(pins, blob, expected):
     if expected != pins['bundle_sha256']:
         raise Refused('checks job bundle digest differs from the reviewed pin')
-    data = gzip.decompress(base64.b64decode(blob, validate=True))
+    data = lzma.decompress(base64.b64decode(blob, validate=True))
     if hashlib.sha256(data).hexdigest() != expected:
         raise Refused('transferred bundle digest mismatch')
     BUNDLE.parent.mkdir(exist_ok=False)
@@ -277,7 +280,7 @@ def main(argv):
         if cmd == 'export-bundle':
             export_bundle(pins, os.environ['GITHUB_OUTPUT'])
         elif cmd == 'restore-bundle':
-            restore_bundle(pins, os.environ['BUNDLE_GZ_B64'], os.environ['BUNDLE_SHA256'])
+            restore_bundle(pins, os.environ['BUNDLE_XZ_B64'], os.environ['BUNDLE_SHA256'])
         elif cmd == 'tools':
             install_tools(pins, os.environ['ARCH'], os.environ['SIGNER_TOOLS'])
         else:
