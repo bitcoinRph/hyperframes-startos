@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process'
+import { lstatSync, realpathSync } from 'node:fs'
+import { relative, resolve, sep } from 'node:path'
 import { config } from '../config.js'
 
 export type CliResult = {
@@ -202,12 +204,67 @@ export function assertAllowedCli(args: string[]): void {
   }
   if (args.some((a) => a === '--docker' || a.startsWith('--docker='))) throw new Error('--docker is not available inside the service')
   if (args.some((a) => a === '--file-issue' || a.startsWith('--file-issue='))) throw new Error('--file-issue publishes the project; refused')
+  // Upstream `snapshot` empties its output directory unless --keep is given,
+  // so a chosen directory inside the project is still a deletion. The snapshot
+  // tool picks a fresh snapshots/<timestamp> directory instead.
+  if (command === 'snapshot' && args.slice(1).some((a) => snapshotOutputFlags.some((flag) => a === flag || a.startsWith(`${flag}=`) || (flag === '-o' && a.startsWith('-o'))))) {
+    throw new Error('snapshot: --output empties the directory it names; use the snapshot tool, which writes a new snapshots/<timestamp> directory')
+  }
   const flagRule = flagRules[command]
   if (flagRule) {
     const flags = args.slice(1)
     const bad = flags.find((a) => !flagRule.allowed.has(a))
     if (bad !== undefined) throw new Error(`${command} ${bad}: ${flagRule.reason}`)
     if (!flags.some((a) => flagRule.requireOne.has(a))) throw new Error(`${command}: ${flagRule.reason}`)
+  }
+}
+
+const snapshotOutputFlags = ['--output', '-o', '--out', '--output-dir']
+
+/** The path a CLI argument carries: `--flag=value`, `-fvalue`, or the argument itself. */
+function pathValue(arg: string): string {
+  if (arg.startsWith('--')) {
+    const eq = arg.indexOf('=')
+    return eq === -1 ? arg : arg.slice(eq + 1)
+  }
+  if (/^-[A-Za-z]/.test(arg) && arg.length > 2) return arg.slice(2).replace(/^=/, '')
+  return arg
+}
+
+/**
+ * `run_cli` passes arguments verbatim, and any of them may be a path: the
+ * positional project directory, an output flag, a file another flag reads.
+ * Reject traversal, outside absolute paths and symlink components before spawn.
+ * This is a pre-spawn check, not an OS sandbox: concurrent filesystem mutation
+ * between this check and CLI open still needs a separate isolation boundary.
+ */
+export function assertPathsInside(args: string[], cwd: string): void {
+  const root = resolve(cwd)
+  if (realpathSync(root) !== root) throw new Error('run_cli working directory must not be a symlink')
+  for (const arg of args.slice(1)) {
+    const value = pathValue(arg)
+    if (value.split('/').includes('..')) {
+      throw new Error(`${arg}: ".." would leave the working directory; run_cli keeps every path inside ${root}`)
+    }
+    if (value.startsWith('/')) {
+      const abs = resolve(value)
+      if (abs !== root && !abs.startsWith(`${root}/`)) throw new Error(`${arg}: absolute paths must lie inside ${root}`)
+    }
+    // A lexical match is not enough: a project may contain a link to server
+    // state or a different project. Refuse even dangling links before spawn.
+    const abs = resolve(root, value)
+    const rel = relative(root, abs)
+    let part = root
+    for (const segment of rel.split(sep)) {
+      if (!segment || segment === '.') continue
+      part = resolve(part, segment)
+      try {
+        if (lstatSync(part).isSymbolicLink()) throw new Error(`${arg}: symlink paths are not allowed in run_cli`)
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') break
+        throw err
+      }
+    }
   }
 }
 

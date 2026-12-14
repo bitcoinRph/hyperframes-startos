@@ -54,6 +54,15 @@ jobs:
           python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
         shell: bash
 
+      # The release signer packs only the bundle whose digest is committed in
+      # .github/release/signer-pins.json. A change under startos/ without a
+      # re-pin would pass here and fail the release, so it fails here instead.
+      - name: Reviewed no-key bundle matches its pin
+        run: |
+          npm run build
+          python3 -I -S -B .github/scripts/isolated-signer.py check-bundle
+        shell: bash
+
       - name: Agent API and MCP server (typecheck, tests, audit)
         working-directory: server
         run: |

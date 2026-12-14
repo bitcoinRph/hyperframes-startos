@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { mkdtemp, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { buildRenderArgs } from '../src/jobs.ts'
 import { frontmatterDescription } from '../src/skills.ts'
-import { assertAllowedCli, parseJsonOutput } from '../src/util/cli.ts'
+import { assertAllowedCli, assertPathsInside, parseJsonOutput } from '../src/util/cli.ts'
 import { assertProjectName, resolveInside } from '../src/util/paths.ts'
 
 test('project names are constrained', () => {
@@ -56,6 +57,48 @@ test('run_cli allowlist blocks hosted and interactive commands', () => {
     assert.throws(() => assertAllowedCli([cmd]), /not available/)
   }
   assert.throws(() => assertAllowedCli(['render', '--docker']), /--docker/)
+})
+
+test('run_cli keeps every path inside the working directory and refuses symlinks', () => {
+  const root = mkdtempSync(join(tmpdir(), 'hf-cli-paths-'))
+  const projects = join(root, 'projects')
+  const cwd = join(projects, 'demo')
+  const state = join(root, 'state')
+  mkdirSync(cwd, { recursive: true })
+  mkdirSync(state)
+  try {
+    assertPathsInside(['snapshot', '.', '--elements', 'elements.json', '--json'], cwd)
+    assertPathsInside(['render', join(cwd, 'compositions/intro.html'), `-o${join(cwd, 'renders/a.mp4')}`], cwd)
+    assertPathsInside(['render', '--variables', '{"title":"a/b"}', '--vp9-cpu-used=-8', '--'], cwd)
+    assertPathsInside(['lint', join(projects, 'other')], projects)
+    for (const args of [
+      ['snapshot', '--elements', join(state, 'store.json')],
+      ['snapshot', `--elements=${join(state, 'store.json')}`],
+      ['snapshot', '../other'],
+      ['render', `-o${join(projects, 'other/x.mp4')}`],
+      ['render', `-o=${join(root, 'home/x.mp4')}`],
+      ['render', `--frames-cache-dir=${join(cwd, '../cache')}`],
+      ['add', 'logo', '--dir', projects],
+      ['clean', '..'],
+      ['lint', join(projects, 'demo2')],
+    ]) {
+      assert.throws(() => assertPathsInside(args, cwd), /inside|leave/, args.join(' '))
+    }
+    symlinkSync(state, join(cwd, 'linked'))
+    symlinkSync(join(state, 'not-yet-created'), join(cwd, 'dangling'))
+    for (const rel of ['linked/store.json', 'dangling', `--elements=${join(cwd, 'linked/store.json')}`]) {
+      assert.throws(() => assertPathsInside(['snapshot', '--elements', rel], cwd), /symlink/, rel)
+    }
+    symlinkSync(state, join(projects, 'alias'))
+    assert.throws(() => assertPathsInside(['snapshot', '--elements', 'x.json'], join(projects, 'alias')), /symlink/)
+    // snapshot output may delete an in-project directory; generic run_cli still refuses it.
+    for (const args of [['snapshot', '--output', 'snaps'], ['snapshot', '-o', 'snaps'], ['snapshot', '-osnaps'], ['snapshot', '--out=snaps'], ['snapshot', '--output-dir', 'snaps']]) {
+      assert.throws(() => assertAllowedCli(args), /snapshot tool/, args.join(' '))
+    }
+    assertAllowedCli(['snapshot', 'compositions/intro.html', '--elements', 'elements.json', '--json'])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })
 
 test('run_cli upgrade cannot replace the pinned CLI', () => {
