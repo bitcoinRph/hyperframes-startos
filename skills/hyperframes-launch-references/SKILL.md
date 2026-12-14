@@ -97,8 +97,7 @@ change anything.
 
 The template READMEs set the rules. In short:
 
-1. **Capture the brand instead of guessing it.** `run_cli ["capture", "https://<their-site>", "--json"]`
-   in the project writes `capture/` with logo SVGs, screenshots, colors and font references.
+1. **Capture the brand instead of guessing it.** The server's generic `run_cli capture` is held. Gather approved source files on the agent's machine, then use `upload` or `write_file` for project assets. Do not route around the server hold.
    No site: ask for a logo and two or three hex values.
 2. **Keep the motion.** Every frame number, ease and stamped track stays. Change copy strings,
    palette values, the marks in `assets/`, the `@font-face` block, the icon paths and the

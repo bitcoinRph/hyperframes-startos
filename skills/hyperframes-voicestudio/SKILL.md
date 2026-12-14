@@ -40,7 +40,7 @@ Models and licences are the **owner's** job in the VoiceStudio Web UI. The text-
    ```
 
    `data-start` is local to the composition that contains the element. Music under voice sits near `data-volume="0.14"` (see `references/sound.md`).
-5. `lint`, then `check`, as usual. Judge the sound by measuring (`run_cli ["audio", "<video>", "--json"]` after a render), not by assuming.
+5. `lint`, then `check`, as usual. Upload media for a human review; generic `run_cli audio` measurement is held until its file boundary is tested.
 
 Latency: the first request after VoiceStudio starts loads a model and may take minutes; on CPU, synthesis is slower than real time. A `busy or still loading` error is retryable. Do not fire many `voicestudio_speak` calls in parallel: VoiceStudio has one serial worker.
 

@@ -78,6 +78,7 @@ jobs:
         run: |
           npm ci
           npm run check
+          node --test test/studioHosts.test.mjs
           node node_modules/@start9labs/start-sdk/lint.mjs
           npx prettier --check startos
           python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
