@@ -267,6 +267,10 @@ not_available: [publish, share, cloud, lambda, cloudrun, auth, billing, update, 
 ```
 
 
+## Upgrading to 0.10.42
+
+The upstream CLI moves from 0.10.29 to 0.10.42. `doctor --json` now reports local render readiness, large-blur and multi-worker WebM rendering are faster, and `check` and `play` accept audio from an MP4. This wrapper keeps the same API, authentication gate, data mounts, and hosted HeyGen credit boundaries. Before installing this package on a populated StartOS service, verify its image and package tests, existing-project render, backup and restore, and an authenticated Studio/API smoke test; source pinning alone is not upgrade proof.
+
 ## Upgrading to 0.10.29
 
 HyperFrames 0.8.185 → 0.10.29 (179 upstream releases). What changes for this package: `run_cli` gains `measure`, `diff`, `memory` (local) and `auto`, `reverse`, `templates` (HeyGen-hosted, see above); `share`, `billing` and `update` are refused. Two new upstream skills are served (`reverse-any-video`, `style-sampling`, both HyperFrames Pro), nine in all. The preview server refuses Host headers it does not serve since 0.9.30, so `main.ts` passes every hostname of the studio interface in `HYPERFRAMES_PREVIEW_ALLOWED_HOSTS`. A render that loads GSAP from the CDN now uses the copy the CLI ships, so compositions built from the default template render without outbound network. The image moves to Node 22.23.5 (upstream's CLI needs ≥ 22.19) and chrome-headless-shell 158.0.8127.107; the static FFmpeg pin is unchanged. Studio's preview runs sealed by default, a Blur panel joins the right dock and a Share button (HeyGen-hosted review) joins the header; the phone overlay now hides that Share button so Export stays on a 390 px screen, and is verified against the 0.10.29 bundle. The vendored HeyGen skills move to upstream `cbb4f89` (Avatar 6, HeyGen Video 1, voice cloning, the current translation API with SRT/VTT caption files) with the same six deployment edits re-applied (`heygen-skills/README.md`). Existing project paths, credentials, actions and backup layout are unchanged.

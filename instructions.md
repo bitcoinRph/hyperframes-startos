@@ -70,6 +70,10 @@ Analytics and automatic update checks are disabled. The executable updates only 
 - HeyGen cloud rendering, publishing to hyperframes.dev and the HeyGen desktop app are not part of this package; rendering happens on your server.
 
 
+## Upgrading to 0.10.42
+
+The local render check in `doctor --json` now reports whether the render setup is ready. Large blur effects and multi-worker WebM renders are faster. `check` and `play` can use audio from an MP4. This update does not change how you sign in or where your projects live. Hosted HeyGen work can still use credits; ask before starting it. Check your backup and a test render before updating a service with saved projects.
+
 ## Upgrading to 0.10.29
 
 HyperFrames moves from 0.8.185 to 0.10.29. Your projects, credentials, actions and backups are unchanged. Your agent gets new tools through `run_cli`: `measure` reads a reference video (cuts, events, frames, faces, hands, lip sync), `diff` scores a render against the original frame by frame, and `memory` keeps its preferences. `auto` (effects and captions over a talking-head clip), `reverse start` and `templates` run on HeyGen: they need the HeyGen API key from the Providers action and spend that account's credits, and `reverse` and `templates pull` need HyperFrames Pro. Two new skills are served, `reverse-any-video` and `style-sampling`. `check` can now warn when text leaves the safe areas of a 9:16 social video. Studio's preview runs sealed by default and has a Blur panel for motion blur. Studio keeps working under all of this server's addresses; if you ever see "forbidden: host ... is not allowed", restart the service and report it as a bug. The three HeyGen skills are refreshed to the current upstream: Avatar 6 renders, HeyGen Video 1 clips, voice cloning, and translations that return SRT and VTT caption files instead of burned-in captions.
