@@ -11,6 +11,8 @@ test('generic REST and MCP snapshot require unambiguous provider-description con
   process.env.HF_CLI = join(root, 'fake-cli')
   process.env.GEMINI_API_KEY = 'dummy-never-sent'
   const capture = join(root, 'calls.jsonl')
+  const protectedState = join(root, 'store.json')
+  await writeFile(protectedState, 'preserve this state')
   await writeFile(process.env.HF_CLI, `#!/usr/bin/env node
 const fs = require('node:fs');
 const args = process.argv.slice(2);
@@ -52,10 +54,24 @@ console.log(JSON.stringify({ args }));
         ['--describe=false', '--describe=false'], ['--no-describe'], ['--no-describe=true'],
         ['--', '--describe=true'], ['--zoom', '--describe=true'], ['--zoom'],
         ['--zoom', '--no-end'], ['-o'], ['--zoom-scale'],
+        ['--elements', protectedState], [`--elements=${protectedState}`], ['--elements'],
+        ['--elements', '--describe=true'], ['--out'], ['--output-dir'],
+        ['--output', protectedState], [`--output=${protectedState}`],
+        [`-o=${protectedState}`], [join(root, 'outside.html')],
       ]) {
         const before = await readFile(capture, 'utf8')
         await invoke(transport, ['snapshot', '--json', ...input], true)
         assert.equal(await readFile(capture, 'utf8'), before, 'invalid consent must not spawn')
+        assert.equal(await readFile(protectedState, 'utf8'), 'preserve this state')
+      }
+      for (const input of [
+        ['render', `--output=${protectedState}`], ['render', '-o', protectedState],
+        ['add', 'logo', '--dir', root], ['add', 'logo', '--force'],
+      ]) {
+        const before = await readFile(capture, 'utf8')
+        await invoke(transport, input, true)
+        assert.equal(await readFile(capture, 'utf8'), before, 'unsafe generic write must not spawn')
+        assert.equal(await readFile(protectedState, 'utf8'), 'preserve this state')
       }
     }
   } finally {
