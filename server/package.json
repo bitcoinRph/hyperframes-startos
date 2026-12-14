@@ -1,6 +1,6 @@
 {
   "name": "hyperframes-startos-server",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "description": "Agent API and MCP server for HyperFrames on StartOS",
   "type": "module",

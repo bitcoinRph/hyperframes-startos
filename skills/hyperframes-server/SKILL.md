@@ -38,9 +38,9 @@ ElevenLabs, configured by the owner in **Configure Provider Keys**) or an audio 
 
 ### HeyGen media-use on the server
 
-Official `heygen` v0.10.0 is bundled on PATH. Use `run_cli` with `{"project":"demo","args":["media-use","resolve","--doctor","--json"]}` (or `POST /api/v1/cli` with that body). Read the separate PATH/version/authentication rows; overall `ok` alone is not proof of authentication. HyperFrames inherits the owner's configured `HEYGEN_API_KEY` and invokes the binary itself; no direct HeyGen tool or arbitrary-shell endpoint exists.
+Official `heygen` v0.10.0 is bundled on PATH, but the generic `run_cli` and `POST /api/v1/cli` calls are held. Do not use `media-use resolve` through this server. A provider key does not lift this hold. Dedicated tools still work; no arbitrary HeyGen shell endpoint exists.
 
-Missing authorization must be reported as **blocked**, not successful provider setup. The owner can configure a server-side key with **Configure Provider Keys**; an agent-host OAuth login does not authorize the server. Ask for explicit generation approval and a credit budget first: API keys bill API credits, and OAuth allowances are metered. Do not call auth, feedback, update or delete commands, or pass secrets in arguments. Keep media/output paths project-relative. CLI forwarding is for trusted agents, not a filesystem/network sandbox. Local Kokoro/whisper/Parakeet/Beat This! runtimes and weights remain opt-in, not bundled.
+Missing authorization must be reported as **blocked**, not successful provider setup. The owner can configure a server-side key with **Configure Provider Keys**; an agent-host OAuth login does not authorize the server. Ask for explicit generation approval and a credit budget first: API keys bill API credits, and OAuth allowances are metered. Do not pass secrets in arguments. Local Kokoro/whisper/Parakeet/Beat This! runtimes and weights remain opt-in, not bundled.
 
 ## 2. The project model
 
@@ -64,8 +64,7 @@ Missing authorization must be reported as **blocked**, not successful provider s
 
 ## 3. Command map: upstream skill → this server
 
-The upstream skills say `npx hyperframes <command>`. Translate like this. `run_cli` passes
-arguments verbatim, no shell; add `--json` where the command supports it.
+The upstream skills say `npx hyperframes <command>`. Use the dedicated tools below. Generic `run_cli` is held until an OS-enforced file boundary is tested inside the packaged StartOS container; do not retry it through REST or another route.
 
 | Upstream command                                   | Here                                                                                   |
 | -------------------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -78,22 +77,21 @@ arguments verbatim, no shell; add `--json` where the command supports it.
 | `hyperframes catalog --query "..."`                | `catalog_search` (`GET /api/v1/catalog?query=`); word search, English queries           |
 | (read one item's `registry-item.json`)             | `catalog_item` (`GET /api/v1/catalog/<name>`): variables, defaults, files, canvas       |
 | `hyperframes add <item> [--vars '{...}']`          | `catalog_add` with `vars` (`POST /projects/<p>/catalog/add`)                            |
-| `hyperframes catalog --on-device`                  | Owner opt-in only via `run_cli`: upstream supports `--yes` for non-interactive runtime/model downloads. This is a network/install operation, not the default word search. |
+| `hyperframes catalog --on-device`                  | Held: requires `run_cli` and an owner-approved runtime/model download.             |
 | `git clone` a launch film or template              | `import_project` (`POST /api/v1/projects/import`); see `/hyperframes-launch-references` |
 | `node <skill>/scripts/*.mjs`, `python3 scripts/*.py` (community skills) | Not on the server. Run them where you run; bring the result here with `import_project`, `upload` or `write_file`. See `skills/README.md`, Community skills. |
 | `hyperframes render ...`                           | `render_video` → job id → `get_render_status` (`POST /projects/<p>/renders`)           |
 | `hyperframes preview`                              | `studio_open` + `studio_status`; give the user the project URL                         |
-| `hyperframes inspect`, `layout`, `validate`, `keyframes`, `audio`, `beats`, `measure`, `diff`, `memory`, `compositions`, `history`, `media-treatment`, `normalize-audio`, `compare`, `grade-compare` | `run_cli` with the same arguments (`audio`, `measure` and `diff` run locally; `measure face`/`hands` download their models on first use) |
-| `hyperframes auto ...`, `reverse start`, `templates list`, `templates pull` | `run_cli`; HeyGen-hosted, so the owner's HeyGen API key must be set (Providers action) and credits are spent; `reverse` and `templates pull` need HyperFrames Pro. `auth login` is not available: when upstream asks for it, tell the owner to set the key instead. |
-| `hyperframes tts`, `transcribe`, `remove-background`, `media-use resolve`, `capture <url>` | `run_cli`; needs the optional tools or provider keys, check `doctor` first |
+| `hyperframes inspect`, `layout`, `validate`, `keyframes`, `audio`, `beats`, `measure`, `diff`, `memory`, `compositions`, `history`, `media-treatment`, `normalize-audio`, `compare`, `grade-compare` | Held: no dedicated server tool for these commands. Do not route around `run_cli`. |
+| `hyperframes auto ...`, `reverse start`, `templates list`, `templates pull` | Held: generic CLI is disabled. These hosted tasks may also spend HeyGen credits. |
+| `hyperframes tts`, `transcribe`, `remove-background`, `media-use resolve`, `capture <url>` | Held through generic CLI. Use a separate dedicated tool when one exists. |
 | Narration, word-timed transcripts, voice cloning or design, dubbing (VoiceStudio, if installed) | `voicestudio_status` first, then `voicestudio_speak`, `voicestudio_transcribe`, `voicestudio_clone_voice`, `voicestudio_design_voice`, `voicestudio_dub` + `voicestudio_dub_status` (REST under `/api/v1/voicestudio/` and `/api/v1/projects/<p>/voicestudio/`); read `/hyperframes-voicestudio` |
 | `hyperframes publish`, `share`, `cloud`, `lambda`, `cloudrun`, `auth`, `billing`, `feedback`, `telemetry` | Not available on the server, by design. Download the render instead. |
 | `hyperframes render --docker`                      | Not available (the service is already the container). Omit `--docker`.                |
 | `hyperframes skills update ...`, `update`          | Not needed: the server serves the skills that match its CLI version. Use `read_skill`. |
 | `hyperframes catch-up`                             | Not available: it syncs with the desktop app, which this server does not run.          |
 
-Run the CLI from the project: `run_cli` with `project` set runs in that directory, so
-relative paths in arguments resolve against the project.
+Generic CLI execution is held for every project, even if its path and arguments look safe.
 
 ### Scoped diagnostics and review sets (CLI 0.8.185)
 
@@ -112,14 +110,9 @@ relative paths in arguments resolve against the project.
   project-relative `files` paths for downloads; upstream JSON may contain paths
   inside the container. Dedicated REST/MCP snapshots **always** use
   `--describe false`: no implicit Gemini upload even if the owner has a key.
-  A provider-assisted description is a separate, explicit `run_cli` operation.
-- `run_cli` exposes the local `inspect` layout/motion diagnostic and its `layout`
-  compatibility alias, plus legacy `validate` runtime/contrast checks. Prefer
-  `check` for the combined gate. Headless composition checks can still load the
-  external URLs authored in the HTML; “local” means no hosted rendering/provider
-  API is selected, not an offline network sandbox.
-- `timeline set` supports upstream assignment syntax and volume/rate/track edits
-  through `run_cli`; use `--plan --json` to inspect a mutation before applying it.
+  Provider-assisted descriptions through the generic CLI are held.
+- The `inspect`, `layout` and `validate` diagnostics are held through the generic CLI. Prefer `check` for the supported gate. Headless composition checks can still load external URLs authored in HTML; “local” is not an offline network sandbox.
+- `timeline set` through generic CLI is held. Use `timeline` to read the timeline; do not route writes through an unsupported endpoint.
   `media-treatment` now supports canvas sources as well as image/video sources.
 - Browser install/cache management (`browser`), repeat benchmark renders
   (`benchmark`), telemetry (`events`, `usage`), desktop playback and hosted/cloud
@@ -139,9 +132,7 @@ steps with the tools above. The server-specific shape:
    `catalog_add` with `vars` holding the brand copy and colors. Do this **before** any
    parallel work.
 3. **Media**: upload or `fetch_asset` the user's footage, images and music into `assets/`.
-   Generate voice with the `voicestudio_*` tools when `voicestudio_status` says VoiceStudio is
-   ready (`/hyperframes-voicestudio`), else with `run_cli ["tts", ...]` only if `doctor` shows Kokoro, or a provider key
-   is configured; otherwise ask the user for narration audio or skip narration.
+   Generate voice with the `voicestudio_*` tools when `voicestudio_status` says VoiceStudio is ready (`/hyperframes-voicestudio`). The generic CLI `tts` route is held; otherwise ask the user for narration audio or skip narration.
 4. **Compose**: `write_file` for `index.html` and each `compositions/*.html`. Keep the
    `/hyperframes` contract and `references/format.md`: root `data-composition-id`,
    `data-width`, `data-height`, explicit root `data-duration`, timed `.clip` elements

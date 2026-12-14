@@ -200,7 +200,7 @@ curl -sS -H "$H" -o promo.mp4 "$HF_URL/api/v1/renders/$JOB/download"
 
 A working client lists these tools: `server_info`, `list_projects`, `create_project`,
 `write_file`, `lint`, `check`, `snapshot`, `render_video`, `get_render_status`, `studio_open`,
-`run_cli`, `list_skills`, `read_skill`. Call `server_info` first; it returns the public URLs
+`run_cli` (registered but held: do not use), `list_skills`, `read_skill`. Call `server_info` first; it returns the public URLs
 and the render limits. Then read `hyperframes-server` with `read_skill`.
 
 ## 5. Troubleshooting

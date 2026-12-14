@@ -50,7 +50,7 @@ Eight skills from [heygen-com/hyperframes-community-skills](https://github.com/h
 
 | Skill                  | Use for                                                        | Runs on the agent's machine                              | Comes to the server as            |
 | ---------------------- | -------------------------------------------------------------- | -------------------------------------------------------- | --------------------------------- |
-| `/vox-explainer`       | 60–90 s collage explainers from a topic, document or link      | Node 22 seam scripts and a local Chrome for the seam gate; the rest is a prose workflow | `create_project` + `write_file`; `tts` via `run_cli` |
+| `/vox-explainer`       | 60–90 s collage explainers from a topic, document or link      | Node 22 seam scripts and a local Chrome for the seam gate; the rest is a prose workflow | `create_project` + `write_file`; upload approved narration (generic `tts` held) |
 | `/camera-3d-captions`  | Captions in 3D space around a talking head                     | Python (fonttools, numpy, pillow), a word-level transcriber, FFmpeg | the kit JS and the composition via `write_file` or `upload` |
 | `/duo`                 | Two UI screens on a foldable-phone plate, side by side         | Node 18, one build script                                | the generated project via `import_project` or `upload` |
 | `/p5-paint-animation`  | Handwriting, paint-on and living-painting animations           | Node, Puppeteer with Chrome, p5, FFmpeg (about 500 MB)   | rendered frames or clips via `upload` |
