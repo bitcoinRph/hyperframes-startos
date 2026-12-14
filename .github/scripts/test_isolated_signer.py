@@ -197,11 +197,14 @@ class ContractTests(unittest.TestCase):
             pins = {'bundle_sha256': hashlib.sha256(b'x' * 1000).hexdigest()}
             signer.export_bundle(pins, tmp / 'out')
             values = dict(line.split('=', 1) for line in (tmp / 'out').read_text().splitlines())
+            self.assertEqual(len([k for k in values if k.startswith('bundle_xz_part_')]), 6)
+            self.assertTrue(all(len(values[f'bundle_xz_part_{i}']) <= 100_000 for i in range(6)))
             shutil.rmtree(tmp / 'javascript')
-            signer.restore_bundle(pins, values['bundle_xz_b64'], values['bundle_sha256'])
+            encoded = ''.join(values[f'bundle_xz_part_{i}'] for i in range(6))
+            signer.restore_bundle(pins, encoded, values['bundle_sha256'])
             self.assertEqual((tmp / signer.BUNDLE).read_bytes(), b'x' * 1000)
             with self.assertRaises(signer.Refused):
-                signer.restore_bundle({'bundle_sha256': '0' * 64}, values['bundle_xz_b64'], values['bundle_sha256'])
+                signer.restore_bundle({'bundle_sha256': '0' * 64}, encoded, values['bundle_sha256'])
             (tmp / signer.BUNDLE).write_bytes(b'tampered')
             with self.assertRaises(signer.Refused):
                 signer.export_bundle(pins, tmp / 'out2')

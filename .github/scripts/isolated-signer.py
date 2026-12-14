@@ -160,7 +160,12 @@ def export_bundle(pins, output_path):
     if len(blob) * 2 + 4096 >= 1_000_000:
         raise Refused('no-key bundle exceeds the bounded job-output budget')
     with open(output_path, 'a') as f:
-        f.write(f"bundle_sha256={pins['bundle_sha256']}\nbundle_xz_b64={blob}\n")
+        f.write(f"bundle_sha256={pins['bundle_sha256']}\n")
+        # Linux limits each single environment argument to about 128 KiB.
+        # Six fixed outputs of at most 100,000 characters stay below that cap;
+        # the aggregate UTF-16 job-output budget is checked above.
+        for i in range(6):
+            f.write(f'bundle_xz_part_{i}={blob[i * 100_000:(i + 1) * 100_000]}\n')
 
 
 def restore_bundle(pins, blob, expected):
@@ -280,7 +285,8 @@ def main(argv):
         if cmd == 'export-bundle':
             export_bundle(pins, os.environ['GITHUB_OUTPUT'])
         elif cmd == 'restore-bundle':
-            restore_bundle(pins, os.environ['BUNDLE_XZ_B64'], os.environ['BUNDLE_SHA256'])
+            restore_bundle(pins, ''.join(os.environ[f'BUNDLE_XZ_PART_{i}'] for i in range(6)),
+                           os.environ['BUNDLE_SHA256'])
         elif cmd == 'tools':
             install_tools(pins, os.environ['ARCH'], os.environ['SIGNER_TOOLS'])
         else:

@@ -41,7 +41,12 @@ jobs:
       version: ${{ steps.identity.outputs.version }}
       mode: ${{ steps.identity.outputs.mode }}
       bundle_sha256: ${{ steps.bundle.outputs.bundle_sha256 }}
-      bundle_xz_b64: ${{ steps.bundle.outputs.bundle_xz_b64 }}
+      bundle_xz_part_0: ${{ steps.bundle.outputs.bundle_xz_part_0 }}
+      bundle_xz_part_1: ${{ steps.bundle.outputs.bundle_xz_part_1 }}
+      bundle_xz_part_2: ${{ steps.bundle.outputs.bundle_xz_part_2 }}
+      bundle_xz_part_3: ${{ steps.bundle.outputs.bundle_xz_part_3 }}
+      bundle_xz_part_4: ${{ steps.bundle.outputs.bundle_xz_part_4 }}
+      bundle_xz_part_5: ${{ steps.bundle.outputs.bundle_xz_part_5 }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -149,7 +154,12 @@ jobs:
       - name: Restore reviewed no-key JS bundle
         env:
           BUNDLE_SHA256: ${{ needs.checks.outputs.bundle_sha256 }}
-          BUNDLE_XZ_B64: ${{ needs.checks.outputs.bundle_xz_b64 }}
+          BUNDLE_XZ_PART_0: ${{ needs.checks.outputs.bundle_xz_part_0 }}
+          BUNDLE_XZ_PART_1: ${{ needs.checks.outputs.bundle_xz_part_1 }}
+          BUNDLE_XZ_PART_2: ${{ needs.checks.outputs.bundle_xz_part_2 }}
+          BUNDLE_XZ_PART_3: ${{ needs.checks.outputs.bundle_xz_part_3 }}
+          BUNDLE_XZ_PART_4: ${{ needs.checks.outputs.bundle_xz_part_4 }}
+          BUNDLE_XZ_PART_5: ${{ needs.checks.outputs.bundle_xz_part_5 }}
         run: /usr/bin/python3 -I -S -B .github/scripts/isolated-signer.py restore-bundle
       - name: Sign at the isolated key boundary
         # Python -I -S -B: no BASH_ENV, no site hooks. The script pops DEV_KEY

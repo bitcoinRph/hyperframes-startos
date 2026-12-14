@@ -74,7 +74,8 @@ class WorkflowTests(unittest.TestCase):
         text = (ROOT/'.github/workflows/directRelease.yml').read_text()
         checks = text.split('\n  prepare:\n')[0]
         self.assertIn('isolated-signer.py export-bundle', checks)
-        self.assertIn('bundle_xz_b64: ${{ steps.bundle.outputs.bundle_xz_b64 }}', checks)
+        for i in range(6):
+            self.assertIn(f'bundle_xz_part_{i}: ${{{{ steps.bundle.outputs.bundle_xz_part_{i} }}}}', checks)
 
     def test_key_dir_never_tracked_or_in_image_context(self):
         ignore = (ROOT/'.dockerignore').read_text().splitlines()
