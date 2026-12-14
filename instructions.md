@@ -57,7 +57,7 @@ Install the **VoiceStudio** service (version 0.5.7 or newer) on the same server 
 
 ## HeyGen media tools
 
-The package bundles the official HeyGen CLI v0.10.0 for both server architectures. Your agent can check it through `run_cli` with `project` set and `args: ["media-use", "resolve", "--doctor", "--json"]`; the same call is available at `POST /api/v1/cli`. Check the separate executable/version/authentication rows, not just the overall `ok`.
+The package bundles the official HeyGen CLI v0.10.0 for both server architectures. Generic `run_cli` and `POST /api/v1/cli` are held in this candidate, including the `media-use` doctor call. This is a safety hold, not proof that HeyGen is set up. Use the dedicated tools; the owner can review other HeyGen access after the package has a tested file boundary.
 
 No account or credits are included. Server-side catalog search, HeyGen voices and avatar generation need an owner-authorized provider key from **Configure Provider Keys**; API-key operations use API credits. An OAuth sign-in on the agent's computer is separate and does not authorize this server. Missing credentials are a blocked provider setup, not a missing executable. Agents must get approval and an agreed credit budget before generating remote media. Do not send provider keys in chat or CLI arguments. Local rendering and uploaded narration do not need a HeyGen account.
 
@@ -72,7 +72,7 @@ Analytics and automatic update checks are disabled. The executable updates only 
 
 ## Upgrading to 0.10.42
 
-The packaged HyperFrames CLI moves to 0.10.42. This package keeps the same project paths and action IDs. Back up your projects and test a restore before updating. After the update, check your projects, keys and prior renders. The agent's generic command tool blocks known unsafe output paths. This check is not a sandbox. Renders with large blurs and multi-worker WebM renders are faster, and a long-running render process no longer leaks memory between renders. `snapshot` can capture a single HTML file, and `check` names compositions that `index.html` does not mount. Studio has a redesigned player scrubber. As always, hosted HeyGen work spends that account's credits.
+The packaged HyperFrames CLI moves to 0.10.42. This candidate keeps the same project paths and action IDs, but the agent's generic command tool is held until we can test a file boundary inside StartOS. Use the dedicated tools for project work. Back up your projects and test a restore before updating. After the update, check your projects, keys and prior renders. Renders with large blurs and multi-worker WebM renders are faster, and a long-running render process no longer leaks memory between renders. The dedicated `snapshot` tool can capture a single HTML file, and `check` names compositions that `index.html` does not mount. Studio has a redesigned player scrubber. As always, hosted HeyGen work spends that account's credits.
 
 ## Upgrading to 0.10.29
 
