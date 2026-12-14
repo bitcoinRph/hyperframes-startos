@@ -1,0 +1,26 @@
+{
+  "bundle_sha256": "2cea76188c2f939d8b3aff81e1acf1e39f0d6afa9b93c0087e198b139d001aa7",
+  "buildkit_image": "moby/buildkit:v0.26.3@sha256:5601811fde88bb9e8a577bfe804af82bccb712e1cd07ff94663bded5e628cf75",
+  "start_cli": {
+    "x86_64": {
+      "url": "https://github.com/Start9Labs/start-technologies/releases/download/start-cli/v3.0.0/start-cli_x86_64-linux",
+      "sha256": "289c76f8d6c6917774d7835befc2d1d6d10b7ca455b0fbc26f6467d4bda086f6"
+    },
+    "aarch64": {
+      "url": "https://github.com/Start9Labs/start-technologies/releases/download/start-cli/v3.0.0/start-cli_aarch64-linux",
+      "sha256": "9030a851c33568bb2e29ad8e995ce1d410453aafed52efd196698b41d58d50b3"
+    }
+  },
+  "node": {
+    "x86_64": {
+      "url": "https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.xz",
+      "sha256": "d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2",
+      "member": "node-v22.24.0-linux-x64/bin/node"
+    },
+    "aarch64": {
+      "url": "https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-arm64.tar.xz",
+      "sha256": "2c80687029b236cb3db838be270e061391b6cee0bf32ac9aa303a3f15c405152",
+      "member": "node-v22.24.0-linux-arm64/bin/node"
+    }
+  }
+}

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { config } from './config.js'
 import { projectJson, requireProject } from './projects.js'
-import { assertAllowedCli, parseJsonOutput, runCli } from './util/cli.js'
+import { assertAllowedCli, assertPathsInside, parseJsonOutput, runCli } from './util/cli.js'
 import { ApiError, badRequest } from './util/errors.js'
 import { resolveInside } from './util/paths.js'
 import { voicestudioConfigured } from './voicestudio.js'
@@ -199,7 +199,7 @@ export type CliRunResult = {
 // Snapshot's describe is a string, not a boolean: any non-"false" value uploads.
 // Match citty 0.2.2's node:util parser string operands, including output's alias.
 const snapshotStringOptions = Object.fromEntries(
-  ['output', 'o', 'frames', 'at', 'range', 'composition', 'timeout', 'angle', 'zoom', 'zoom-scale', 'zoomScale', 'against', 'describe']
+  ['output', 'o', 'out', 'output-dir', 'elements', 'frames', 'at', 'range', 'composition', 'timeout', 'angle', 'zoom', 'zoom-scale', 'zoomScale', 'against', 'describe']
     .map(name => [name, { type: 'string' as const, ...(name === 'output' ? { short: 'o' } : {}) }]),
 )
 
@@ -231,13 +231,14 @@ function snapshotConsentArgs(args: string[]): string[] {
 }
 
 export async function runAllowedCli(project: string | undefined, args: string[], timeoutMs?: number): Promise<CliRunResult> {
+  const cwd = project ? await requireProject(project) : config.projectsDir
   try {
     assertAllowedCli(args)
+    assertPathsInside(args, cwd)
     if (args[0] === 'snapshot') args = snapshotConsentArgs(args)
   } catch (err) {
     throw badRequest(err instanceof Error ? err.message : String(err))
   }
-  const cwd = project ? await requireProject(project) : config.projectsDir
   const timeout = timeoutMs === undefined ? 10 * 60_000 : intArg(timeoutMs, 1000, 60 * 60_000)
   const result = await runCli(args, { cwd, timeoutMs: timeout })
   return {
