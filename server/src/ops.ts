@@ -239,17 +239,15 @@ export async function runAllowedCli(project: string | undefined, args: string[],
   } catch (err) {
     throw badRequest(err instanceof Error ? err.message : String(err))
   }
-  const timeout = timeoutMs === undefined ? 10 * 60_000 : intArg(timeoutMs, 1000, 60 * 60_000)
-  const result = await runCli(args, { cwd, timeoutMs: timeout })
-  return {
-    args,
-    exitCode: result.exitCode,
-    timedOut: result.timedOut,
-    durationMs: result.durationMs,
-    stdout: result.stdout.slice(-200_000),
-    stderr: result.stderr.slice(-50_000),
-    json: args.includes('--json') ? parseJsonOutput(result.stdout) : null,
-  }
+  // No caller-visible pathname check can bind the CLI's later open: a project
+  // entry can be swapped for a symlink after validation. Nor can a command
+  // allowlist prove which files upstream and its children write. Until the
+  // packaged StartOS process has an OS-enforced, tested filesystem boundary,
+  // fail closed for *every* generic command (including nominally read-only
+  // commands that may create caches). Dedicated operations remain separate.
+  // Do not add an environment switch to bypass this gate: an unverified
+  // deployment must never silently regain the unsafe execution path.
+  throw badRequest('run_cli is disabled: no verified filesystem sandbox in the packaged StartOS container; use dedicated tools')
 }
 
 let doctorCache: { at: number; value: unknown } | null = null

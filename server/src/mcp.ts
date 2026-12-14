@@ -53,7 +53,6 @@ import {
   transcribe,
   voicestudioStatus,
 } from './voicestudio.js'
-import { allowedCliCommands } from './util/cli.js'
 import { ApiError } from './util/errors.js'
 
 function text(value: unknown): CallToolResult {
@@ -92,7 +91,7 @@ export function createMcpServer(): McpServer {
       instructions: [
         'HyperFrames on StartOS: write HTML compositions, check them, and render video on this server.',
         'Workflow: list_skills and read_skill("hyperframes-server") first, then create_project, write_file (index.html), lint, check, snapshot, and render_video; poll get_render_status until it succeeds.',
-        'Upstream HyperFrames skills are served as resources (hyperframes://skills/<name>/SKILL.md). Their `npx hyperframes <cmd>` instructions map to run_cli or to the dedicated tools here.',
+        'Upstream HyperFrames skills are served as resources (hyperframes://skills/<name>/SKILL.md). Use dedicated tools: generic run_cli is held until its filesystem sandbox is verified in the packaged StartOS container.',
         'Studio (the browser editor) shows one project at a time; studio_open switches it and returns the URL for the user.',
         'Voice: when VoiceStudio is installed on the server, voicestudio_status says so; voicestudio_speak, _transcribe, _clone_voice, _design_voice and _dub write audio straight into the project.',
       ].join('\n'),
@@ -602,8 +601,8 @@ export function createMcpServer(): McpServer {
   server.registerTool(
     'run_cli',
     {
-      title: 'Run a hyperframes CLI command',
-      description: `Run an allowed hyperframes subcommand inside a project (or the projects root). Arguments are passed verbatim, no shell. Add --json where the command supports it. Allowed: ${[...allowedCliCommands].sort().join(', ')}. Use render_video for renders.`,
+      title: 'run_cli held pending filesystem isolation',
+      description: 'Generic CLI execution is disabled until an OS-enforced filesystem sandbox is verified in the packaged StartOS container. Use dedicated tools instead.',
       inputSchema: {
         project: project.optional(),
         args: z.array(z.string()).min(1).describe('e.g. ["timeline", "--json"] or ["tts", "Hello", "--output", "assets/voice.wav"]'),
