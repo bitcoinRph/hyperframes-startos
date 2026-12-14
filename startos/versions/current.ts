@@ -1,7 +1,7 @@
 import { IMPOSSIBLE, VersionInfo } from '@start9labs/start-sdk'
 
 export const current = VersionInfo.of({
-  version: '0.10.42:1',
+  version: '0.10.42:2',
   releaseNotes: {
     en_US:
       'HyperFrames 0.10.42 (from 0.10.29, 13 upstream releases). The image, agent API, Studio gate and nine upstream skills are unchanged. Generic run_cli now refuses unscoped snapshot, render and add output paths, including --elements. Use project-scoped snapshot instead. check names compositions that index.html does not mount; lint warns when a GSAP tween runs past its composition or clip, and when Arabic, Persian or Urdu text is split letter by letter. Renders: large blurs, multi-worker WebM and video-layer passthrough are faster, and long-running render processes no longer leak memory between renders. doctor --json reports whether local renders are ready. Studio has a redesigned player scrubber; the phone overlay is verified against this bundle.',
