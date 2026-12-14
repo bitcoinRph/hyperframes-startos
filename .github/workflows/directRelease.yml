@@ -40,6 +40,8 @@ jobs:
       sha: ${{ steps.identity.outputs.sha }}
       version: ${{ steps.identity.outputs.version }}
       mode: ${{ steps.identity.outputs.mode }}
+      bundle_sha256: ${{ steps.bundle.outputs.bundle_sha256 }}
+      bundle_gz_b64: ${{ steps.bundle.outputs.bundle_gz_b64 }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -74,6 +76,13 @@ jobs:
           node node_modules/@start9labs/start-sdk/lint.mjs
           npx prettier --check startos
           python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
+      - name: Build reviewed no-key JS bundle for the fresh signer job
+        id: bundle
+        # npm lifecycle scripts and mutable actions run only in this no-key job.
+        # Its bytes must equal the committed reviewed pin before export.
+        run: |
+          npm run build
+          python3 -I -S -B .github/scripts/isolated-signer.py export-bundle
       - name: Agent API and MCP server checks
         working-directory: server
         run: |
@@ -117,39 +126,46 @@ jobs:
           - { target: x86, arch: x86_64, runner: ubuntu-latest }
           - { target: arm, arch: aarch64, runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.runner }}
+    # Stable signing reads DEV_KEY from this protected environment; RC gets none.
+    environment: ${{ needs.checks.outputs.mode == 'stable' && 'stable-signing' || '' }}
     # GitHub scopes tokens by job, not step. Exposed as GH_TOKEN only to the
     # uploader after QA; checkout does not persist it. No fork/PR job runs here.
+    # Fresh signer job: no mutable action, package-manager lifecycle, Makefile or
+    # workspace bootstrap runs before or while the key exists; only digest-pinned
+    # tools, the pinned no-key bundle and one direct pack (isolated-signer.py).
     permissions:
       contents: write
     steps:
-      - uses: Start9Labs/start-technologies/.github/actions/setup-build-env@master
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ needs.checks.outputs.sha }}
           submodules: recursive
           persist-credentials: false
-      - name: Provision package signing key
+      - name: Install digest-pinned signer tools (no key)
         env:
-          DEV_KEY: ${{ secrets.DEV_KEY }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          SIGNER_TOOLS="$RUNNER_TEMP/signer-tools" /usr/bin/python3 -I -S -B .github/scripts/isolated-signer.py tools
+      - name: Restore reviewed no-key JS bundle
+        env:
+          BUNDLE_SHA256: ${{ needs.checks.outputs.bundle_sha256 }}
+          BUNDLE_GZ_B64: ${{ needs.checks.outputs.bundle_gz_b64 }}
+        run: /usr/bin/python3 -I -S -B .github/scripts/isolated-signer.py restore-bundle
+      - name: Sign at the isolated key boundary
+        # Python -I -S -B: no BASH_ENV, no site hooks. The script pops DEV_KEY
+        # before any child process and clears its environment.
+        shell: /usr/bin/python3 -I -S -B {0}
+        env:
+          DEV_KEY: ${{ needs.checks.outputs.mode == 'stable' && secrets.DEV_KEY || '' }}
           MODE: ${{ needs.checks.outputs.mode }}
+          ARCH: ${{ matrix.arch }}
+          EXPECTED_SHA: ${{ needs.checks.outputs.sha }}
+          BUNDLE_SHA256: ${{ needs.checks.outputs.bundle_sha256 }}
+          SIGNER_TOOLS: ${{ runner.temp }}/signer-tools
         run: |
-          set -euo pipefail
-          mkdir -p ~/.startos .startos
-          if [ -n "$DEV_KEY" ]; then
-            printf '%s' "$DEV_KEY" > ~/.startos/id.key.pem
-            chmod 600 ~/.startos/id.key.pem
-          elif [ "$MODE" = stable ]; then
-            echo 'Stable publication requires the existing DEV_KEY identity; no random signer fallback.' >&2
-            exit 1
-          else
-            start-cli init-key
-          fi
-          cp ~/.startos/id.key.pem .startos/build.key.pem
-      - name: Build native package
-        run: |
-          npm ci
-          start-cli s9pk init-workspace ..
-          make ${{ matrix.target }}
+          import runpy, sys
+          sys.argv = ['isolated-signer.py', 'sign']
+          runpy.run_path('.github/scripts/isolated-signer.py', run_name='__main__')
       - name: Verify actual packed native runtime and source
         env:
           SHA: ${{ needs.checks.outputs.sha }}
@@ -171,6 +187,7 @@ jobs:
           }
           trap storage_diagnostics EXIT
           storage_diagnostics
+          export PATH="$RUNNER_TEMP/signer-tools/bin:$PATH"
           if ! command -v unsquashfs >/dev/null || ! command -v sqfs2tar >/dev/null; then
             sudo apt-get update
             sudo apt-get install -y squashfs-tools squashfs-tools-ng
