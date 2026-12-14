@@ -1,5 +1,5 @@
 {
-  "bundle_sha256": "952e8151730286caadf44a4f6eb067238740f1f1ae85bbb9ee254d4e2706dea6",
+  "bundle_sha256": "3aa3ddeb2b79e86c6056701f5e899e127e00380641b03d968ce32ae3438f73ab",
   "buildkit_image": "moby/buildkit:v0.26.3@sha256:5601811fde88bb9e8a577bfe804af82bccb712e1cd07ff94663bded5e628cf75",
   "start_cli": {
     "x86_64": {

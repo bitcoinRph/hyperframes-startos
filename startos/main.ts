@@ -2,6 +2,7 @@ import { i18n } from './i18n'
 import { sdk } from './sdk'
 import { storeJson } from './fileModels/store.json'
 import { studioJson } from './fileModels/studio.json'
+import { allowedStudioHosts } from './studioHosts'
 import {
   apiPort,
   dataDir,
@@ -42,9 +43,11 @@ export const main = sdk.setupMain(async ({ effects }) =>
     // header it does not serve. StartOS proxies Studio under its .local, .onion,
     // LAN and domain names, so every hostname of the studio interface is passed
     // as an allowed host. Loopback and the container's own addresses pass anyway.
-    const studioHosts = [
-      ...new Set(studioUrls.map((url) => new URL(url).hostname)),
-    ]
+    // WHATWG URL rejects a scoped IPv6 link-local address (fe80::/10%zone)
+    // that StartOS includes among usable interface bindings. It cannot be a
+    // normal browser Host, so omit only that narrow class; all other invalid
+    // URLs still fail closed instead of broadening the host allowlist.
+    const studioHosts = allowedStudioHosts(studioUrls)
     const apiUrls =
       (await sdk.host
         .getOwn(effects, 'api', (host) =>

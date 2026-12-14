@@ -72,6 +72,8 @@ Analytics and automatic update checks are disabled. The executable updates only 
 
 ## Upgrading to 0.10.42
 
+Revision `0.10.42:3` installed but did not start on a server that lists a scoped IPv6 link-local Studio address. Revision `:4` skips that unusable address when building Studio's allowed-host list; normal LAN and `.local` addresses remain. A pre-install archive contains 37 projects, but live preservation must be checked after startup. A local projects archive exists, but there is no native StartOS backup target or tested restore. An older package cannot be installed as a rollback after `:3`; use a tested fix-forward package instead.
+
 The packaged HyperFrames CLI moves to 0.10.42. This candidate keeps the same project paths and action IDs, but the agent's generic command tool is held until we can test a file boundary inside StartOS. Use the dedicated tools for project work. Back up your projects and test a restore before updating. After the update, check your projects, keys and prior renders. Renders with large blurs and multi-worker WebM renders are faster, and a long-running render process no longer leaks memory between renders. The dedicated `snapshot` tool can capture a single HTML file, and `check` names compositions that `index.html` does not mount. Studio has a redesigned player scrubber. As always, hosted HeyGen work spends that account's credits.
 
 ## Upgrading to 0.10.29
