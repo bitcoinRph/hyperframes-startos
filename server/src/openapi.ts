@@ -242,7 +242,7 @@ export function openapi(serverUrls: string[]) {
         parameters: [projectParam],
         post: {
           summary: 'Synthesize speech with a VoiceStudio voice and write the WAV into the project; returns path, duration, size',
-          requestBody: { required: true, content: json({ type: 'object', required: ['text', 'voice'], properties: { text: { type: 'string' }, voice: { type: 'string' }, language: { type: 'string' }, speed: { type: 'number', minimum: 0.25, maximum: 4 }, output: { type: 'string', example: 'assets/voice/intro-1.wav' }, effect_preset: { type: 'string' } } }) },
+          requestBody: { required: true, content: json({ type: 'object', required: ['text'], properties: { text: { type: 'string' }, voice: { type: 'string', description: "Optional; omit for the engine's built-in voice" }, engine: { type: 'string', pattern: '^[a-z0-9][a-z0-9_-]{0,63}$', description: "VoiceStudio TTS engine id for this call only, e.g. pockettts; default is VoiceStudio's selected engine" }, language: { type: 'string' }, speed: { type: 'number', minimum: 0.25, maximum: 4 }, output: { type: 'string', example: 'assets/voice/intro-1.wav' }, effect_preset: { type: 'string' } } }) },
           responses: ok(),
         },
       },
@@ -274,7 +274,7 @@ export function openapi(serverUrls: string[]) {
               properties: {
                 input: { type: 'string' },
                 target_language: { type: 'string' },
-                translation_provider: { type: 'string', enum: [...translationProviders], default: 'argos', description: 'llm uses the LLM configured in VoiceStudio; refused (403) unless the owner enabled "Allow LLM translation"' },
+                translation_provider: { type: 'string', enum: [...translationProviders], default: 'nllb', description: 'argos cannot get language packs on StartOS; llm uses the LLM configured in VoiceStudio; refused (403) unless the owner enabled "Allow LLM translation"' },
                 translation_quality: { type: 'string', enum: [...translationQualities], default: 'fast', description: 'cinematic and autofit add an LLM refine pass and are owner-gated like llm' },
                 dialect: { type: 'string', description: 'BCP-47 such as es-AR; LLM paths only' },
                 translation_instructions: { type: 'string', maxLength: 5000 },
@@ -282,7 +282,8 @@ export function openapi(serverUrls: string[]) {
                 auto_glossary: { type: 'boolean' },
                 voice: { type: 'string', default: 'clone-original' },
                 outputs: { type: 'array', items: { type: 'string', enum: [...dubOutputs] } },
-                source_language: { type: 'string' },
+                source_language: { type: 'string', description: 'regional tags such as en-US are sent as en' },
+                keep_background: { type: 'boolean', default: true, description: 'false skips background separation and mixes no background into the dub' },
                 output_dir: { type: 'string', default: 'assets/dub' },
                 timing_strategy: { type: 'string', enum: [...timingStrategies], default: 'smart_fit' },
               },

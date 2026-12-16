@@ -43,7 +43,7 @@ Studio was built for a desktop screen. On a phone held upright, this package sho
 - **Set API Key** — makes a new API key and shows it once. Running it again replaces the old one, and every connected agent must be updated.
 - **Open Project in Studio** — choose the project Studio serves.
 - **Configure Provider Keys** — optional keys for hosted voices and music (HeyGen), text-to-speech (ElevenLabs), vision descriptions and Gemini voices (Gemini), capture descriptions (OpenRouter) and Figma import. Leave a field empty to skip that provider.
-- **VoiceStudio Dubbing** — one switch, **Allow LLM translation**, off by default. When on, agents may translate dubs with the LLM you set up in VoiceStudio (better wording, regional dialects, style notes). Set up the LLM first in the VoiceStudio Web UI under Settings, LLM Providers. If that LLM is a cloud service, the dub transcript is sent to it; a local LLM (for example Ollama on this server) keeps the text private. Off means only the on-server Argos and NLLB models translate.
+- **VoiceStudio Dubbing** — one switch, **Allow LLM translation**, off by default. When on, agents may translate dubs with the LLM you set up in VoiceStudio (better wording, regional dialects, style notes). Set up the LLM first in the VoiceStudio Web UI under Settings, LLM Providers. If that LLM is a cloud service, the dub transcript is sent to it; a local LLM (for example Ollama on this server) keeps the text private. Off means only the on-server NLLB model translates.
 - **Configure Rendering** — how many Chrome workers a render uses, the low-memory profile for small servers, and how many render jobs run at the same time.
 
 ## Voices, captions and dubbing with VoiceStudio (optional)
@@ -52,7 +52,8 @@ Install the **VoiceStudio** service (version 0.5.7 or newer) on the same server 
 
 - Install and accept VoiceStudio's models and licences yourself, in VoiceStudio (Models). Agents never install models or accept licences for you; they report what is missing.
 - Only clone a voice you have the right to clone (your own, or with the speaker's permission).
-- Dubbing translates on your server (Argos or NLLB) by default; nothing is sent to a cloud translator. LLM translation is available only if you turn on **VoiceStudio Dubbing → Allow LLM translation**. It can take a long time on a CPU.
+- **Narration on a CPU:** VoiceStudio 0.6.1:3 or later includes PocketTTS, a fast engine (six languages: English, French, German, Portuguese, Italian, Spanish; commercial use allowed). Accept its licence once in the VoiceStudio Web UI (Model Catalogue, PocketTTS). Agents can then ask for it per narration call; the built-in voice needs no Hugging Face token. Cloning a voice with PocketTTS also needs you to accept the agreement at huggingface.co/kyutai/pocket-tts and save a Hugging Face token in VoiceStudio. The default OmniVoice engine is several times slower on a CPU and its weights are non-commercial. On a small server let narration finish before you start a render.
+- Dubbing translates on your server with NLLB by default (install its weights and accept its non-commercial licence in VoiceStudio); nothing is sent to a cloud translator. Argos cannot work on StartOS, because its language packs can only be installed from the machine VoiceStudio runs on. LLM translation is available only if you turn on **VoiceStudio Dubbing → Allow LLM translation**. It can take a long time on a CPU.
 - Without VoiceStudio everything else works as before.
 
 ## HeyGen media tools
@@ -73,6 +74,8 @@ Analytics and automatic update checks are disabled. The executable updates only 
 ## Upgrading to 0.10.42
 
 Revision `0.10.42:3` installed but did not start on a server that lists a scoped IPv6 link-local Studio address. Revision `:4` skips that unusable address when building Studio's allowed-host list; normal LAN and `.local` addresses remain. A pre-install archive contains 37 projects, but live preservation must be checked after startup. A local projects archive exists, but there is no native StartOS backup target or tested restore. An older package cannot be installed as a rollback after `:3`; use a tested fix-forward package instead.
+
+Revision `:5` improves the VoiceStudio tools: narration can use VoiceStudio's fast PocketTTS engine, dubs default to the NLLB translator, and regional language codes such as `pt-BR` and `en-US` work. The StartOS side is unchanged.
 
 The packaged HyperFrames CLI moves to 0.10.42. This candidate keeps the same project paths and action IDs, but the agent's generic command tool is held until we can test a file boundary inside StartOS. Use the dedicated tools for project work. Back up your projects and test a restore before updating. After the update, check your projects, keys and prior renders. Renders with large blurs and multi-worker WebM renders are faster, and a long-running render process no longer leaks memory between renders. The dedicated `snapshot` tool can capture a single HTML file, and `check` names compositions that `index.html` does not mount. Studio has a redesigned player scrubber. As always, hosted HeyGen work spends that account's credits.
 
