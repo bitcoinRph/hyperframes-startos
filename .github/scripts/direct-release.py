@@ -16,7 +16,7 @@ from urllib.parse import quote
 
 ARCHES = ('x86_64', 'aarch64')
 # Independently approved Satoshi publisher identity; never load from release QA.
-APPROVED_STABLE_SIGNER_SHA256 = '1275c4ddc07dcbb0b7f279a94d2474f2ed7eb7a71fbd7f2e1f4794f3aac5a107'
+APPROVED_STABLE_SIGNER_SHA256 = '425741026692010a029be61e5627fd5c97f1b359ba92b30bae5e18216e6a59b7'
 
 
 def digest(path):

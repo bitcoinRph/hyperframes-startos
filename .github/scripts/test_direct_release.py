@@ -7,7 +7,7 @@ import unittest
 
 SCRIPT = Path(__file__).with_name('direct-release.py')
 SHA = 'a' * 40
-APPROVED_PUBLIC_KEY = '469aee1d1d9a29cd93d806bc8767377855a82298a36eee6003e570ee97da8723'
+APPROVED_PUBLIC_KEY='0a3f57028fccf4142151d80146cee368bf884e156b43ed30f91e64e327a90924'
 
 class FakeGitHub:
     def __init__(self):
