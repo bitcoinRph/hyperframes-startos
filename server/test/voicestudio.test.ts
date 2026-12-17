@@ -17,6 +17,11 @@ delete process.env.VOICESTUDIO_URL
 delete process.env.VOICESTUDIO_KEY_FILE
 delete process.env.VOICESTUDIO_ALLOW_LLM_TRANSLATION
 
+// Record every timeout the client asks for, so tests can pin the long ones.
+const timeoutLog: number[] = []
+const realTimeout = AbortSignal.timeout.bind(AbortSignal)
+AbortSignal.timeout = (ms: number) => (timeoutLog.push(ms), realTimeout(ms))
+
 const vs = await import('../src/voicestudio.ts')
 const { createApp } = await import('../src/api.ts')
 
@@ -38,12 +43,13 @@ function wav(seconds = 1): Buffer {
   return Buffer.concat([h, data])
 }
 
-const seen: { method: string; path: string; auth: string | undefined; origin: string | undefined; body: string }[] = []
-let mode: 'ok' | 'asr-missing' | 'busy' = 'ok'
+const seen: { method: string; path: string; query: string; auth: string | undefined; origin: string | undefined; body: string }[] = []
+let mode: 'ok' | 'asr-missing' | 'busy' | 'pocket-licence' | 'pocket-gated' | 'pocket-language' | 'forbidden' | 'invalid' | 'clone-413' = 'ok'
+let ttsMode: 'plain' | 'pocket-ready' | 'pocket-licence' = 'plain'
 let busyCount = 0
 let providerSeen = ''
 let translateBody: Record<string, unknown> = {}
-let translateMode: 'ok' | 'no-llm' | 'skipped' = 'ok'
+let translateMode: 'ok' | 'no-llm' | 'skipped' | 'argos-missing' = 'ok'
 let dubPollsLeft = 2
 
 const server = http.createServer(async (req, res) => {
@@ -51,7 +57,7 @@ const server = http.createServer(async (req, res) => {
   for await (const c of req) chunks.push(c as Buffer)
   const body = Buffer.concat(chunks).toString('latin1')
   const url = new URL(req.url ?? '/', 'http://x')
-  seen.push({ method: req.method ?? '', path: url.pathname, auth: req.headers.authorization, origin: (req.headers.origin ?? req.headers['sec-fetch-site'] ?? req.headers.referer) as string | undefined, body })
+  seen.push({ method: req.method ?? '', path: url.pathname, query: url.search, auth: req.headers.authorization, origin: (req.headers.origin ?? req.headers['sec-fetch-site'] ?? req.headers.referer) as string | undefined, body })
   const send = (status: number, payload: unknown, headers: Record<string, string> = {}) => {
     const isBuf = Buffer.isBuffer(payload)
     res.writeHead(status, { 'Content-Type': isBuf ? 'audio/wav' : 'application/json', ...headers })
@@ -60,9 +66,12 @@ const server = http.createServer(async (req, res) => {
   const p = url.pathname
   if (p === '/health') return send(200, { status: 'ok', device: 'cpu', version: '0.5.7' })
   if (req.headers.authorization !== 'Bearer key-1' && req.headers.authorization !== 'Bearer key-2') return send(401, { detail: 'API key required' })
-  if (p === '/engines/tts') return send(200, { active: 'omnivoice', backends: [{ id: 'omnivoice', available: true }] })
+  if (p === '/engines/tts') {
+    const pocket = ttsMode === 'pocket-ready' ? [{ id: 'pockettts', available: true, reason: 'ready (CPU-only)' }] : ttsMode === 'pocket-licence' ? [{ id: 'pockettts', available: false, reason: 'License not accepted yet. Review and accept it in Settings → Models to enable this engine.' }] : []
+    return send(200, { active: 'omnivoice', env_override: false, backends: [{ id: 'omnivoice', available: true, reason: 'ready' }, ...pocket] })
+  }
   if (p === '/engines/asr') return send(200, { active: 'whisper', backends: [{ id: 'whisper', available: true }] })
-  if (p === '/engines/translation') return send(200, { active: 'argos', engines: [{ id: 'argos', ready: true }, { id: 'google', ready: true }] })
+  if (p === '/engines/translation') return send(200, { active: 'argos', engines: [{ id: 'argos', ready: true }, { id: 'nllb', ready: true }, { id: 'google', ready: true }] })
   if (p === '/models') {
     return send(200, { models: [
       { repo_id: 'k2-fsa/OmniVoice', role: 'TTS', installed: true, license_acceptance: { required: true, accepted: true } },
@@ -72,7 +81,10 @@ const server = http.createServer(async (req, res) => {
   if (p === '/profiles' && req.method === 'GET') return send(200, [{ id: 'abc12345', name: 'Narrator', kind: 'clone', language: 'en', ref_text: 'secret' }])
   if (p === '/profiles/abc12345') return send(200, { id: 'abc12345', name: 'Narrator', language: 'en' })
   if (p.startsWith('/profiles/') && !p.includes('/', 10)) return send(404, { detail: 'Profile not found' })
-  if (p === '/profiles' && req.method === 'POST') return send(200, { id: body.includes('design') ? 'des00001' : 'new00001', name: 'N', kind: body.includes('design') ? 'design' : 'clone', language: 'en' })
+  if (p === '/profiles' && req.method === 'POST') {
+    if (mode === 'clone-413') return send(413, { detail: 'too large' })
+    return send(200, { id: body.includes('design') ? 'des00001' : 'new00001', name: 'N', kind: body.includes('design') ? 'design' : 'clone', language: 'en' })
+  }
   if (p === '/profiles/new00001/attestation') return send(200, { id: 'new00001', consent_basis: 'own_voice' })
   if (p === '/profiles/des00001/audio') return send(200, wav(1))
   if (p === '/design/describe') {
@@ -81,7 +93,13 @@ const server = http.createServer(async (req, res) => {
   }
   if (p === '/generate') {
     if (mode === 'busy' && busyCount++ < 5) return send(503, { detail: 'engine busy' }, { 'Retry-After': '0' })
-    return send(200, wav(2), { 'X-Audio-Id': 'aa11bb22', 'X-Audio-Duration': '2.0' })
+    if (mode === 'pocket-licence') return send(400, { detail: "TTS engine 'pockettts' is not available: PocketTTS license not accepted. Open Model Catalogue → PocketTTS and review the licences." })
+    if (mode === 'pocket-gated') return send(500, { detail: "PocketTTS voice cloning uses gated weights this install can't download yet; its built-in voices still work. Accept the access agreement at huggingface.co/kyutai/pocket-tts, then set HF_TOKEN." })
+    // The text VoiceStudio 0.6.1 answered for language "ja" with PocketTTS selected.
+    if (mode === 'pocket-language') return send(500, { detail: "Couldn't synthesize audio. See Settings → Logs → Backend for the full trace. Underlying error: RuntimeError: TTS engine stopped mid-generation with an error VoiceStudio doesn't recognize. Retry once; if it keeps failing, please report it with the full trace. Underlying error: RuntimeError: pockettts sidecar synthesize error: ValueError: PocketTTS does not support language 'ja'; supported: en, fr, de, pt, it, es." })
+    if (mode === 'forbidden') return send(403, { detail: 'loopback origin or admin API key required' })
+    if (mode === 'invalid') return send(422, { detail: [{ type: 'missing', loc: ['body', 'text'], msg: 'Field required' }, { loc: ['body', 'speed'], msg: 'Input should be a valid number' }] })
+    return send(200, wav(2), { 'X-Audio-Id': 'aa11bb22', 'X-Audio-Duration': '2.0', 'X-Gen-Time': '1.4' })
   }
   if (p === '/v1/audio/transcriptions') {
     if (mode === 'asr-missing') return send(409, { error: { code: 'asr_model_missing' }, detail: { error: 'asr_model_missing', recommended: { repo_id: 'openai/whisper', label: 'Whisper small', size_gb: 1 } } })
@@ -101,6 +119,7 @@ const server = http.createServer(async (req, res) => {
     const j = JSON.parse(body)
     providerSeen = j.provider
     translateBody = j
+    if (translateMode === 'argos-missing') return send(409, { error: 'pack missing', code: 'argos_pack_missing', pairs: [{ source_lang: 'en', target_lang: 'es', installed: false }] })
     if (translateMode === 'no-llm') return send(400, { error: 'The LLM translation engine has no provider configured. Add and test one in Settings → LLM Providers.' })
     return send(200, { translated: [{ id: 's1', text: 'hola' }], ...(translateMode === 'skipped' ? { cinematic_skipped: 'no-llm-configured' } : {}) })
   }
@@ -236,11 +255,11 @@ test('dub job runs the pipeline, writes outputs, rejects cloud providers', async
   await assert.rejects(vs.submitDub({ project: 'demo', input: 'assets/in.mp4', target_language: 'es', translation_provider: 'google' as never }), /translation_provider/)
   await assert.rejects(vs.submitDub({ project: 'demo', input: 'assets/in.wav', target_language: 'es', outputs: ['video'] }), /video input/)
   const job = await vs.submitDub({ project: 'demo', input: 'assets/in.mp4', target_language: 'es', outputs: ['video', 'audio', 'srt'] })
-  assert.equal(job.request.translation_provider, 'argos')
+  assert.equal(job.request.translation_provider, 'nllb')
   for (let i = 0; i < 200 && !['succeeded', 'failed', 'cancelled'].includes(vs.getDub(job.id).status); i++) await new Promise((r) => setTimeout(r, 25))
   const done = vs.getDub(job.id)
   assert.equal(done.status, 'succeeded', done.error ?? '')
-  assert.equal(providerSeen, 'argos')
+  assert.equal(providerSeen, 'nllb')
   assert.deepEqual(done.outputs.map((o) => o.path), ['assets/dub/in.es.mp4', 'assets/dub/in.es.wav', 'assets/dub/in.es.srt'])
   assert.equal(await readFile(join(projects, 'demo', 'assets/dub/in.es.mp4'), 'utf8'), 'MP4DATA')
   assert.equal(vs.listDubs('demo')[0].id, job.id)
@@ -255,7 +274,7 @@ test('LLM translation is refused without the owner opt-in, before any upload', a
   connect()
   delete process.env.VOICESTUDIO_ALLOW_LLM_TRANSLATION
   const before = seen.length
-  for (const extra of [{ translation_provider: 'llm' }, { translation_quality: 'cinematic' }, { translation_provider: 'argos', translation_quality: 'autofit' }] as const) {
+  for (const extra of [{ translation_provider: 'llm' }, { translation_quality: 'cinematic' }, { translation_provider: 'nllb', translation_quality: 'autofit' }] as const) {
     await assert.rejects(vs.submitDub({ project: 'demo', input: 'assets/in.mp4', target_language: 'es', ...extra } as never), /Allow LLM translation/)
   }
   assert.equal(seen.length, before, 'no request reached VoiceStudio')
@@ -280,7 +299,7 @@ test('with the opt-in, llm maps to provider openai and forwards quality, dialect
     // A plain argos dub forwards none of the optional fields.
     const plain = await vs.submitDub({ project: 'demo', input: 'assets/in.mp4', target_language: 'es', outputs: ['srt'] })
     await waitDub(plain.id)
-    assert.equal(translateBody.provider, 'argos')
+    assert.equal(translateBody.provider, 'nllb')
     assert.equal(translateBody.quality, 'fast')
     for (const k of ['dialect', 'translation_instructions', 'reflect', 'auto_glossary']) assert.equal(k in translateBody, false, k)
 
@@ -293,8 +312,168 @@ test('with the opt-in, llm maps to provider openai and forwards quality, dialect
     const failed = await waitDub((await vs.submitDub({ project: 'demo', input: 'assets/in.mp4', target_language: 'es', outputs: ['srt'], translation_provider: 'llm' })).id)
     assert.equal(failed.status, 'failed')
     assert.match(failed.error ?? '', /no LLM provider configured/)
+    assert.doesNotMatch(failed.error ?? '', /argos/i)
   } finally {
     translateMode = 'ok'
     delete process.env.VOICESTUDIO_ALLOW_LLM_TRANSLATION
   }
+})
+
+const track = (kind: string) => seen.filter((r) => r.path.startsWith(`/dub/${kind}`)).at(-1)
+const queryOf = (r: { query: string } | undefined) => Object.fromEntries(new URLSearchParams(r?.query ?? ''))
+
+test('mixed-case target uses the lower-case track code on generate, download, download-audio and srt', async () => {
+  connect()
+  seen.length = 0
+  const job = await waitDub((await vs.submitDub({ project: 'demo', input: 'assets/in.mp4', target_language: 'pt-BR', outputs: ['video', 'audio', 'srt'] })).id)
+  assert.equal(job.status, 'succeeded', job.error ?? '')
+  const gen = JSON.parse(seen.find((r) => r.path === '/dub/generate/j1')?.body ?? '{}')
+  assert.equal(gen.language_code, 'pt-br')
+  assert.deepEqual(queryOf(track('download/')), { include_tracks: 'pt-br', default_track: 'pt-br', preserve_bg: 'true', burn_subs: 'false' })
+  assert.deepEqual(queryOf(track('download-audio')), { lang: 'pt-br', preserve_bg: 'true' })
+  assert.deepEqual(queryOf(track('srt')), { lang: 'pt-br' })
+  assert.deepEqual(job.outputs.map((o) => o.path), ['assets/dub/in.pt-br.mp4', 'assets/dub/in.pt-br.wav', 'assets/dub/in.pt-br.srt'])
+})
+
+test('regional source_language is normalised for upload; special values are kept', async () => {
+  assert.equal(vs.serverSourceLang('en-US'), 'en')
+  assert.equal(vs.serverSourceLang('PT_br'), 'pt')
+  assert.equal(vs.serverSourceLang('cmn-Hans'), 'cmn-hans')
+  assert.equal(vs.serverSourceLang('zh-yue'), 'yue')
+  assert.equal(vs.serverSourceLang('Auto'), undefined)
+  connect()
+  seen.length = 0
+  const job = await waitDub((await vs.submitDub({ project: 'demo', input: 'assets/in.mp4', target_language: 'es', outputs: ['srt'], source_language: 'en-US' })).id)
+  assert.equal(job.status, 'succeeded', job.error ?? '')
+  assert.equal(job.request.source_language, 'en')
+  const upload = seen.find((r) => r.path === '/dub/upload')?.body ?? ''
+  assert.match(upload, /name="source_lang"\r\n\r\nen\r\n/)
+  assert.equal(translateBody.source_lang, 'en')
+})
+
+test('argos_pack_missing says Argos packs cannot be installed on StartOS and names nllb and llm', async () => {
+  connect()
+  translateMode = 'argos-missing'
+  try {
+    const job = await waitDub((await vs.submitDub({ project: 'demo', input: 'assets/in.mp4', target_language: 'es', outputs: ['srt'], translation_provider: 'argos' })).id)
+    assert.equal(job.status, 'failed')
+    assert.match(job.error ?? '', /cannot be installed on StartOS/)
+    assert.match(job.error ?? '', /"nllb"/)
+    assert.match(job.error ?? '', /"llm"/)
+  } finally {
+    translateMode = 'ok'
+  }
+})
+
+test('the dub generate request gets a 15 minute timeout', async () => {
+  connect()
+  timeoutLog.length = 0
+  await waitDub((await vs.submitDub({ project: 'demo', input: 'assets/in.mp4', target_language: 'es', outputs: ['srt'] })).id)
+  assert.ok(timeoutLog.includes(15 * 60_000), timeoutLog.join(','))
+})
+
+test('keep_background false disables separation on upload and background mixing on downloads', async () => {
+  connect()
+  seen.length = 0
+  const job = await waitDub((await vs.submitDub({ project: 'demo', input: 'assets/in.mp4', target_language: 'es', outputs: ['video', 'audio'], keep_background: false })).id)
+  assert.equal(job.status, 'succeeded', job.error ?? '')
+  assert.match(seen.find((r) => r.path === '/dub/upload')?.body ?? '', /name="separate_background"\r\n\r\nfalse\r\n/)
+  assert.equal(queryOf(track('download/')).preserve_bg, 'false')
+  assert.equal(queryOf(track('download-audio')).preserve_bg, 'false')
+  seen.length = 0
+  await waitDub((await vs.submitDub({ project: 'demo', input: 'assets/in.mp4', target_language: 'es', outputs: ['audio'] })).id)
+  assert.doesNotMatch(seen.find((r) => r.path === '/dub/upload')?.body ?? '', /separate_background/)
+  assert.equal(queryOf(track('download-audio')).preserve_bg, 'true')
+  await assert.rejects(vs.submitDub({ project: 'demo', input: 'assets/in.mp4', target_language: 'es', keep_background: 'no' as never }), /keep_background/)
+})
+
+test('only model_licence_required 403 is a licence problem; other 403 and 422 pass the server message through', async () => {
+  connect()
+  mode = 'forbidden'
+  await assert.rejects(vs.speak({ project: 'demo', text: 'hi', voice: 'abc12345', output: 'assets/voice/f.wav' }), (e: any) => /loopback origin or admin API key required/.test(e.message) && !/licence/i.test(e.message))
+  mode = 'invalid'
+  await assert.rejects(vs.speak({ project: 'demo', text: 'hi', voice: 'abc12345', output: 'assets/voice/f.wav' }), (e: any) => /text: Field required; speed: Input should be a valid number/.test(e.message))
+  mode = 'ok'
+  const d = vs.describeVsError(403, JSON.stringify({ detail: { code: 'model_licence_required', message: 'accept it', models: [{ repo_id: 'k2-fsa/OmniVoice' }] } }))
+  assert.equal(d.code, 'model_licence_required')
+  assert.match(vs.vsError({ status: 403, headers: {}, body: Buffer.from(JSON.stringify({ detail: { code: 'model_licence_required', models: [{ repo_id: 'k2-fsa/OmniVoice' }] } })) }).message, /licence accepted.*k2-fsa\/OmniVoice/)
+})
+
+test('clone refuses a reference over 128 MB before uploading', async () => {
+  connect()
+  const big = join(projects, 'demo', 'assets', 'big.wav')
+  await writeFile(big, '')
+  const { truncate } = await import('node:fs/promises')
+  await truncate(big, 129 * 1024 * 1024)
+  seen.length = 0
+  await assert.rejects(vs.cloneVoice({ project: 'demo', reference: 'assets/big.wav', name: 'Big' }), /128 MB.*10-30 s/)
+  assert.equal(seen.length, 0)
+  await rm(big)
+})
+
+test('status gives the translation probe 60 s and reports engines and advice', async () => {
+  connect()
+  timeoutLog.length = 0
+  const st = (await vs.voicestudioStatus()) as any
+  assert.deepEqual([...timeoutLog].sort((a, b) => a - b), [10_000, 20_000, 20_000, 20_000, 60_000])
+  assert.equal(st.tts.active, 'omnivoice')
+  assert.equal(st.tts.envOverride, false)
+  assert.equal(st.tts.engines.omnivoice.available, true)
+  assert.equal(st.tts.engines.pockettts.present, false)
+  assert.ok(st.advice.some((a: string) => /0\.6\.1:3 or later/.test(a)), st.advice.join('|'))
+  ttsMode = 'pocket-ready'
+  const ready = (await vs.voicestudioStatus()) as any
+  assert.equal(ready.tts.engines.pockettts.available, true)
+  assert.ok(ready.advice.some((a: string) => /engine: "pockettts"/.test(a) && /six languages|en, fr, de, pt, it and es/.test(a)), ready.advice.join('|'))
+  ttsMode = 'pocket-licence'
+  const lic = (await vs.voicestudioStatus()) as any
+  assert.equal(lic.tts.engines.pockettts.available, false)
+  assert.match(lic.tts.engines.pockettts.reason, /License not accepted/)
+  assert.ok(lic.advice.some((a: string) => /Model Catalogue, PocketTTS/.test(a)), lic.advice.join('|'))
+  ttsMode = 'plain'
+})
+
+test('speak forwards engine only when given, reports engine, duration and generation time', async () => {
+  connect()
+  seen.length = 0
+  const plain = (await vs.speak({ project: 'demo', text: 'plain run', voice: 'abc12345', output: 'assets/voice/e0.wav' })) as any
+  assert.doesNotMatch(seen.find((r) => r.path === '/generate')?.body ?? '', /name="engine"/)
+  assert.equal(plain.engine, "VoiceStudio's selected engine")
+  seen.length = 0
+  const r = (await vs.speak({ project: 'demo', text: 'pocket run', engine: 'pockettts', output: 'assets/voice/e1.wav' })) as any
+  const body = seen.find((x) => x.path === '/generate')?.body ?? ''
+  assert.match(body, /name="engine"\r\n\r\npockettts\r\n/)
+  assert.doesNotMatch(body, /name="profile_id"/)
+  assert.equal(r.engine, 'pockettts')
+  assert.equal(r.duration, 2)
+  assert.equal(r.generationSeconds, 1.4)
+  assert.equal(r.voice, null)
+  for (const bad of ['PocketTTS', 'a b', '../x', '-x', 'x'.repeat(65)]) await assert.rejects(vs.speak({ project: 'demo', text: 'x', engine: bad, output: 'assets/voice/e2.wav' }), /engine must be/)
+})
+
+test('speak maps the PocketTTS failures to actionable messages and keeps the server text', async () => {
+  connect()
+  mode = 'pocket-licence'
+  await assert.rejects(vs.speak({ project: 'demo', text: 'x', engine: 'pockettts', output: 'assets/voice/p1.wav' }), (e: any) => {
+    assert.match(e.message, /Web UI, Model Catalogue, PocketTTS/)
+    assert.match(e.message, /agent cannot do this/)
+    assert.match(JSON.stringify(e.details), /PocketTTS license not accepted/)
+    return true
+  })
+  mode = 'pocket-gated'
+  await assert.rejects(vs.speak({ project: 'demo', text: 'x', engine: 'pockettts', voice: 'abc12345', output: 'assets/voice/p2.wav' }), (e: any) => {
+    assert.match(e.message, /without a voice/)
+    assert.match(e.message, /huggingface\.co\/kyutai\/pocket-tts/)
+    assert.match(e.message, /Hugging Face token/)
+    assert.match(JSON.stringify(e.details), /gated weights/)
+    return true
+  })
+  mode = 'pocket-language'
+  await assert.rejects(vs.speak({ project: 'demo', text: 'x', language: 'ja', output: 'assets/voice/p3.wav' }), (e: any) => {
+    assert.equal(e.status, 400)
+    assert.match(e.message, /only en, fr, de, pt, it and es/)
+    assert.match(JSON.stringify(e.details), /does not support language 'ja'/)
+    return true
+  })
+  mode = 'ok'
 })

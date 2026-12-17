@@ -446,7 +446,7 @@ export function createMcpServer(): McpServer {
     'voicestudio_status',
     {
       title: 'VoiceStudio status',
-      description: 'Is VoiceStudio (self-hosted voice, transcription and dubbing) installed and reachable on this server, and are its speech, transcription and translation models ready? Also reports llm_translation_allowed, the owner opt-in for LLM dub translation. Call before any other voicestudio_ tool.',
+      description: 'Is VoiceStudio (self-hosted voice, transcription and dubbing) installed and reachable on this server, and are its speech, transcription and translation models ready? Also reports the active TTS engine, whether PocketTTS (fast on a CPU) and OmniVoice are available and why not, an `advice` list, and llm_translation_allowed, the owner opt-in for LLM dub translation. Call before any other voicestudio_ tool.',
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
@@ -469,11 +469,12 @@ export function createMcpServer(): McpServer {
     {
       title: 'Narrate text into the project',
       description:
-        'Synthesize speech with a VoiceStudio voice and write the WAV straight into the project (default assets/voice/<slug>-<n>.wav). Returns path, duration and size, never audio. Long text is fine (one call, can take minutes on CPU). Then add an <audio id class="clip" data-start data-track-index> element pointing at the path.',
+        'Synthesize speech with VoiceStudio and write the WAV straight into the project (default assets/voice/<slug>-<n>.wav). Returns path, duration, generation time, the engine asked for and size, never audio. Long text is fine (one call, can take minutes on CPU). `engine` picks the TTS engine for this call only (for example "pockettts": fast on a CPU, en/fr/de/pt/it/es, built-in voice needs no profile); omit it to use VoiceStudio\'s selected engine. Omit `voice` for the engine\'s built-in voice. Finish narration before starting a render on a small server. Then add an <audio id class="clip" data-start data-track-index> element pointing at the path.',
       inputSchema: {
         project,
         text: z.string().min(1).max(200000),
-        voice: z.string().describe('VoiceStudio profile id (voicestudio_list_voices)'),
+        voice: z.string().optional().describe('VoiceStudio profile id (voicestudio_list_voices); omit for the engine\'s built-in voice (PocketTTS)'),
+        engine: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/).optional().describe('VoiceStudio TTS engine id for this call only, such as "pockettts" or "omnivoice" (see voicestudio_status); omit to use the selected engine'),
         language: lang,
         speed: z.number().min(0.25).max(4).optional(),
         output: rel.optional().describe('Destination .wav; default assets/voice/<slug>-<n>.wav'),
@@ -506,7 +507,7 @@ export function createMcpServer(): McpServer {
     {
       title: 'Clone a voice',
       description:
-        'Create a VoiceStudio voice profile from a project reference recording (5-30 s, one speaker). Only clone a voice the owner has the right to clone: their own, or one whose speaker gave permission; pass `consent` to record which in VoiceStudio. Returns the profile id.',
+        'Create a VoiceStudio voice profile from a project reference recording (10-30 s, one speaker; files over 128 MB are refused). Only clone a voice the owner has the right to clone: their own, or one whose speaker gave permission; pass `consent` to record which in VoiceStudio. Returns the profile id.',
       inputSchema: {
         project,
         reference: rel,
@@ -535,12 +536,12 @@ export function createMcpServer(): McpServer {
     {
       title: 'Dub a project video or audio into another language',
       description:
-        'Queue a dub: transcribe, translate (argos or nllb on the server by default), re-voice and write results into the project (default assets/dub/<name>.<lang>.mp4|wav|srt). voice "clone-original" keeps each original speaker; or give a profile id. Returns a job id at once; poll voicestudio_dub_status (minutes to hours on CPU). Needs ASR, translation and TTS models installed and licences accepted by the owner in VoiceStudio. LLM translation (translation_provider "llm", or translation_quality "cinematic"/"autofit") gives better, dialect-aware wording but sends the transcript text to the LLM the owner configured in VoiceStudio, which may be a cloud service; it is refused unless voicestudio_status reports llm_translation_allowed true (the owner enables it in the "VoiceStudio Dubbing" action; never ask to bypass it). reflect adds 2 LLM calls per segment.',
+        'Queue a dub: transcribe, translate (nllb on the server by default; argos does not work on StartOS), re-voice and write results into the project (default assets/dub/<name>.<lang>.mp4|wav|srt). voice "clone-original" keeps each original speaker; or give a profile id. Returns a job id at once; poll voicestudio_dub_status (minutes to hours on CPU). Needs ASR, translation and TTS models installed and licences accepted by the owner in VoiceStudio. LLM translation (translation_provider "llm", or translation_quality "cinematic"/"autofit") gives better, dialect-aware wording but sends the transcript text to the LLM the owner configured in VoiceStudio, which may be a cloud service; it is refused unless voicestudio_status reports llm_translation_allowed true (the owner enables it in the "VoiceStudio Dubbing" action; never ask to bypass it). reflect adds 2 LLM calls per segment.',
       inputSchema: {
         project,
         input: rel.describe('Project-relative video or audio file'),
         target_language: z.string().max(16),
-        translation_provider: z.enum(translationProviders).optional().describe('Default argos (needs its language pack); nllb is heavier; llm uses the LLM configured in VoiceStudio and is owner-gated'),
+        translation_provider: z.enum(translationProviders).optional().describe('Default nllb (owner installs its weights and accepts its non-commercial licence in VoiceStudio); argos cannot get language packs on StartOS; llm uses the LLM configured in VoiceStudio and is owner-gated'),
         translation_quality: z.enum(translationQualities).optional().describe('Default fast. cinematic and autofit add an LLM refine pass and are owner-gated like llm'),
         dialect: z.string().max(16).optional().describe('BCP-47 regional variant such as "es-AR"; only LLM paths honour it'),
         translation_instructions: z.string().max(5000).optional().describe('Free-text style guidance for the LLM translator'),
@@ -548,7 +549,8 @@ export function createMcpServer(): McpServer {
         auto_glossary: z.boolean().optional().describe('Let the LLM extract a terminology glossary first (llm provider)'),
         voice: z.string().optional().describe('"clone-original" (default) or a VoiceStudio profile id'),
         outputs: z.array(z.enum(dubOutputs)).optional().describe('video (MP4), audio (WAV mix) and/or srt; default video+srt for video input, audio+srt for audio'),
-        source_language: lang,
+        source_language: lang.describe('ISO code such as "en"; regional tags like "en-US" are sent as "en"'),
+        keep_background: z.boolean().optional().describe('Default true: separate the original background sound and mix it under the dub. false skips that separation (much faster on a CPU) and gives a dub with no background'),
         output_dir: rel.optional().describe('Default assets/dub'),
         timing_strategy: z.enum(timingStrategies).optional().describe('Default smart_fit; concise fails when the translation overflows its slot'),
       },

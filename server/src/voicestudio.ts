@@ -240,9 +240,21 @@ export function describeVsError(status: number, bodyText: string, retryAfter?: s
   const dObj = isObj(detail) ? detail : {}
   const eObj = isObj(root.error) ? root.error : {}
   const strs = (...xs: unknown[]) => xs.find((x): x is string => typeof x === 'string' && x.length > 0) ?? null
+  // FastAPI validation errors (422): {"detail":[{"loc":["body","text"],"msg":"Field required",...}]}
+  const validation = Array.isArray(detail)
+    ? detail
+        .filter(isObj)
+        .map((d) => {
+          const path = Array.isArray(d.loc) ? d.loc.filter((x) => x !== 'body' && x !== 'query' && x !== 'form').join('.') : ''
+          const msg = typeof d.msg === 'string' ? d.msg : ''
+          return path && msg ? `${path}: ${msg}` : msg || path
+        })
+        .filter(Boolean)
+        .join('; ')
+    : ''
   const code = strs(dObj.code, dObj.error, eObj.code, root.code, typeof root.error === 'string' ? root.error : null)
   const message =
-    strs(dObj.message, eObj.message, typeof detail === 'string' ? detail : null, root.message) ??
+    strs(dObj.message, eObj.message, typeof detail === 'string' ? detail : null, validation, root.message) ??
     (isObj(json) ? '' : clip(bodyText.trim()))
   const payload = Object.keys(dObj).length ? dObj : Object.keys(eObj).length ? { ...root, ...eObj } : root
   void status
@@ -253,13 +265,14 @@ export function describeVsError(status: number, bodyText: string, retryAfter?: s
 export function vsError(reply: Reply): ApiError {
   const text = reply.body.toString('utf8')
   const { code, message, payload } = describeVsError(reply.status, text, String(reply.headers['retry-after'] ?? ''))
-  const details = { voicestudio: { status: reply.status, code } }
+  const details = { voicestudio: { status: reply.status, code, message: clip(message, 1000) } }
   if (code === 'asr_model_missing') {
     const rec = isObj(payload?.recommended) ? payload.recommended : null
     const hint = rec ? ` Recommended: ${String(rec.label ?? rec.repo_id)}${rec.size_gb ? ` (${String(rec.size_gb)} GB)` : ''}.` : ''
     return new ApiError(409, `VoiceStudio has no speech-recognition (ASR) model installed. Ask the owner to install one in the VoiceStudio Web UI; agents do not install models.${hint}`, details)
   }
-  if (code === 'model_licence_required' || reply.status === 403) {
+  // Only the typed licence payload is a licence problem; other 403s (admin or desktop-only routes, cross-site refusals) pass the server's own message through.
+  if (code === 'model_licence_required') {
     const models = Array.isArray(payload?.models) ? payload.models.map((m) => (isObj(m) ? String(m.repo_id ?? m.id ?? '') : String(m))).filter(Boolean) : []
     return new ApiError(
       409,
@@ -269,13 +282,13 @@ export function vsError(reply: Reply): ApiError {
   }
   if (code === 'argos_pack_missing') {
     const pairs = Array.isArray(payload?.pairs) ? JSON.stringify(payload.pairs) : ''
-    return new ApiError(409, `The Argos translation language pack is not installed in VoiceStudio${pairs ? ` for ${pairs}` : ''}. Ask the owner to install that language pack in VoiceStudio, or retry with translation_provider "nllb" if that model is installed.`, details)
+    return new ApiError(409, `The Argos translation language pack is not installed in VoiceStudio${pairs ? ` for ${pairs}` : ''}. Argos language packs cannot be installed on StartOS (VoiceStudio only installs them from the machine it runs on), so Argos does not work here. Retry with translation_provider "nllb" (the owner must install its weights and accept its licence in the VoiceStudio Web UI), or "llm" when the owner has allowed LLM translation.`, details)
   }
   // dub_translate.py ~680-700 answers 400 {"error": "<friendly text>"} (so `code` carries the text) when provider "openai" has no LLM configured.
   if (reply.status === 400 && /LLM translation engine/i.test(`${code ?? ''} ${message}`)) {
     return new ApiError(
       409,
-      'VoiceStudio has no LLM provider configured for translation (or its "Dub translation" skill is turned off). Ask the owner to add one in the VoiceStudio Web UI under Settings, LLM Providers (and LLM Skills, Dub translation), or retry with translation_provider "argos" or "nllb".',
+      'VoiceStudio has no LLM provider configured for translation (or its "Dub translation" skill is turned off). Ask the owner to add one in the VoiceStudio Web UI under Settings, LLM Providers (and LLM Skills, Dub translation), or retry with translation_provider "nllb".',
       details,
     )
   }
@@ -396,6 +409,10 @@ function profileId(value: unknown): string {
 // ── Status and voices ──────────────────────────────────────────────────────
 
 const SHORT = 20_000
+/** The first /engines/translation call after boot imports argostranslate, which can take 8-54 s (translation_engines.py). */
+const TRANSLATION_PROBE_MS = 60_000
+/** /dub/generate awaits a cold TTS model load inside the request, which takes minutes on a CPU. */
+const DUB_GENERATE_REQUEST_MS = 15 * 60_000
 
 async function getJson(path: string, timeoutMs = SHORT): Promise<unknown> {
   return jsonOf(await send({ path, timeoutMs, retries: 0 }))
@@ -427,20 +444,25 @@ export async function voicestudioStatus(): Promise<unknown> {
     else throw err
     return out
   }
-  const grab = async (path: string): Promise<Obj | null> => {
+  const grab = async (path: string, timeoutMs = SHORT): Promise<Obj | null> => {
     try {
-      const v = await getJson(path)
+      const v = await getJson(path, timeoutMs)
       return isObj(v) ? v : null
     } catch (err) {
       out.notes = [...((out.notes as string[] | undefined) ?? []), `${path}: ${err instanceof ApiError ? err.message : 'failed'}`]
       return null
     }
   }
-  const [tts, asr, translation, models] = await Promise.all([grab('/engines/tts'), grab('/engines/asr'), grab('/engines/translation'), grab('/models')])
+  const [tts, asr, translation, models] = await Promise.all([grab('/engines/tts'), grab('/engines/asr'), grab('/engines/translation', TRANSLATION_PROBE_MS), grab('/models')])
   const rows = (Array.isArray(models?.models) ? models.models : []) as ModelRow[]
   const installed = (role: string) => rows.filter((m) => m.role === role && m.installed).map((m) => m.repo_id)
   const licencePending = (role: string) =>
     rows.filter((m) => m.role === role && m.installed && m.license_acceptance?.required && !m.license_acceptance.accepted).map((m) => m.repo_id)
+  const ttsBackends = (Array.isArray(tts?.backends) ? tts.backends : []) as Obj[]
+  const engineState = (id: string) => {
+    const b = ttsBackends.find((x) => x.id === id)
+    return b ? { present: true, available: b.available === true, reason: typeof b.reason === 'string' ? b.reason : null } : { present: false, available: false, reason: null }
+  }
   const family = (payload: Obj | null, role: string) => {
     const backends = (Array.isArray(payload?.backends) ? payload.backends : []) as Obj[]
     const active = typeof payload?.active === 'string' ? payload.active : null
@@ -458,16 +480,31 @@ export async function voicestudioStatus(): Promise<unknown> {
   const engines = (Array.isArray(translation?.engines) ? translation.engines : []) as Obj[]
   const local = engines.filter((e) => e.id === 'argos' || e.id === 'nllb').map((e) => ({ id: e.id, ready: e.ready === true, reason: typeof e.availability_reason === 'string' ? e.availability_reason : null }))
   const nllbModel = installed('Translation')
-  const speak = ttsF.activeAvailable === true && ttsF.installedModels.length > 0 && ttsF.licenceNotAccepted.length === 0
+  // PocketTTS downloads its weights on first use (engines/pockettts), so it has no installed model row to wait for.
+  const speak = ttsF.activeAvailable === true && (ttsF.installedModels.length > 0 || ttsF.active === 'pockettts') && ttsF.licenceNotAccepted.length === 0
   const transcribe = asrF.activeAvailable !== false && asrF.installedModels.length > 0
-  const translateReady = local.some((e) => e.ready)
+  // The dub default is NLLB; Argos needs language packs that cannot be installed on StartOS.
+  const translateReady = local.some((e) => e.id === 'nllb' && e.ready) && licencePending('Translation').length === 0
+  const pocket = engineState('pockettts')
+  const omni = engineState('omnivoice')
+  const advice: string[] = []
+  if (tts) {
+    if (!pocket.present) {
+      advice.push('PocketTTS is not in this VoiceStudio. It needs VoiceStudio package 0.6.1:3 or later; update VoiceStudio to narrate quickly on a CPU.')
+    } else if (pocket.available && ttsF.active !== 'pockettts') {
+      advice.push('PocketTTS is available but is not the active engine. Pass engine: "pockettts" to voicestudio_speak, or select it in the VoiceStudio Web UI. It is fast on a CPU and speaks en, fr, de, pt, it and es.')
+    } else if (!pocket.available && /licen[sc]e not accepted/i.test(pocket.reason ?? '')) {
+      advice.push('PocketTTS is present but its licence is not accepted. The owner must open the VoiceStudio Web UI, Model Catalogue, PocketTTS and accept it; agents cannot do this.')
+    }
+  }
   Object.assign(out, {
-    tts: ttsF,
+    tts: { ...ttsF, envOverride: tts?.env_override ?? null, engines: { pockettts: { ...pocket }, omnivoice: { ...omni } } },
     asr: asrF,
+    advice,
     translation: { active: translation?.active ?? null, localEngines: local, installedModels: nllbModel },
     ready: { speak, transcribe, dub: speak && transcribe && translateReady },
     llm_translation_allowed: llmTranslationAllowed(),
-    note: 'ready is an estimate from VoiceStudio\'s own listings. Argos also needs a language pack per language pair, which is only checked when a dub runs.',
+    note: 'ready is an estimate from VoiceStudio\'s own listings. dub assumes the NLLB translator (weights installed, licence accepted); Argos cannot get language packs on StartOS.',
   })
   return out
 }
@@ -496,7 +533,40 @@ async function resolveVoice(voice: string): Promise<{ id: string; name: string; 
 
 // ── Speak ──────────────────────────────────────────────────────────────────
 
-export type SpeakInput = { project: string; text: string; voice: string; language?: string; speed?: number; output?: string; effect_preset?: string }
+export type SpeakInput = { project: string; text: string; voice?: string; language?: string; speed?: number; output?: string; effect_preset?: string; engine?: string }
+
+const engineId = /^[a-z0-9][a-z0-9_-]{0,63}$/
+const SELECTED_ENGINE = "VoiceStudio's selected engine"
+
+/** Turn the PocketTTS failures of POST /generate into owner/agent actions; the server text stays in details. */
+function pocketError(err: unknown): unknown {
+  if (!(err instanceof ApiError)) return err
+  const vsd = (err.details as { voicestudio?: { message?: string } } | undefined)?.voicestudio
+  const said = `${vsd?.message ?? ''} ${err.message}`
+  if (/pocket\s?tts/i.test(said) && /licen[sc]e not accepted/i.test(said)) {
+    return new ApiError(
+      409,
+      'PocketTTS is not enabled yet: its licence has not been accepted. The owner must open the VoiceStudio Web UI, Model Catalogue, PocketTTS, and accept the licence. An agent cannot do this. Until then use another engine, or leave engine unset.',
+      err.details,
+    )
+  }
+  // engines/pockettts/main.py _pocket_language: a language outside its six is refused, never spoken as English.
+  if (/PocketTTS does not support language/i.test(said)) {
+    return new ApiError(
+      400,
+      'PocketTTS speaks only en, fr, de, pt, it and es. Translate the script into one of them and pass that language, or pass another engine (see voicestudio_status).',
+      err.details,
+    )
+  }
+  if (/pocket\s?tts/i.test(said) && /gated weights/i.test(said)) {
+    return new ApiError(
+      409,
+      "PocketTTS voice cloning needs gated model weights this VoiceStudio cannot download yet. Its built-in voice works now: call voicestudio_speak again without a voice. To clone voices, the owner must accept the access agreement at huggingface.co/kyutai/pocket-tts and save a Hugging Face token in the VoiceStudio settings.",
+      err.details,
+    )
+  }
+  return err
+}
 
 const GENERATE_TIMEOUT_MS = 30 * 60_000
 
@@ -544,10 +614,11 @@ export async function speak(input: SpeakInput): Promise<unknown> {
   const language = lang(input.language, 'language')
   if (input.speed !== undefined && !(typeof input.speed === 'number' && input.speed >= 0.25 && input.speed <= 4)) throw badRequest('speed must be between 0.25 and 4')
   if (input.effect_preset !== undefined && !/^[a-z0-9_-]{1,32}$/.test(input.effect_preset)) throw badRequest('effect_preset is not valid')
+  if (input.engine !== undefined && (typeof input.engine !== 'string' || !engineId.test(input.engine))) throw badRequest('engine must be a VoiceStudio engine id such as "pockettts" or "omnivoice" (see voicestudio_status)')
   const relOut = input.output ?? (await defaultSpeakPath(root, body))
   const abs = await outputPath(root, relOut, 'output', '.wav')
-  // /generate silently ignores an unknown profile_id, so verify it first (generation.py).
-  const voice = await resolveVoice(input.voice)
+  // /generate silently ignores an unknown profile_id, so verify it first (generation.py). No voice = the engine's built-in voice.
+  const voice = input.voice === undefined || input.voice === '' ? null : await resolveVoice(input.voice)
   const reply = await viaTemp(abs, async (partial) => {
     const r = await send({
       method: 'POST',
@@ -557,7 +628,8 @@ export async function speak(input: SpeakInput): Promise<unknown> {
       form: async () => {
         const f = new FormData()
         f.append('text', body)
-        f.append('profile_id', voice.id)
+        if (voice) f.append('profile_id', voice.id)
+        if (input.engine) f.append('engine', input.engine)
         if (language) f.append('language', language)
         if (input.speed !== undefined) f.append('speed', String(input.speed))
         if (input.effect_preset) f.append('effect_preset', input.effect_preset)
@@ -567,15 +639,20 @@ export async function speak(input: SpeakInput): Promise<unknown> {
     const info = await wavInfo(partial)
     if (!info.riff) throw new ApiError(502, 'VoiceStudio did not return WAV audio')
     return { r, info }
+  }).catch((err) => {
+    throw pocketError(err)
   })
   const s = await stat(abs)
   const header = Number(reply.r.headers['x-audio-duration'])
   const duration = Number.isFinite(header) && header > 0 ? header : reply.info.seconds
+  const gen = Number(reply.r.headers['x-gen-time'])
   return {
     path: relOut,
     duration: duration === null ? null : Math.round(duration * 1000) / 1000,
     size: s.size,
-    voice: { id: voice.id, name: voice.name },
+    voice: voice ? { id: voice.id, name: voice.name } : null,
+    engine: input.engine ?? SELECTED_ENGINE,
+    generationSeconds: Number.isFinite(gen) && gen >= 0 && reply.r.headers['x-gen-time'] !== undefined ? gen : null,
     audioId: reply.r.headers['x-audio-id'] ?? null,
     next: `Reference it in the composition, e.g. <audio id="narration" class="clip" src="${relOut}" data-start="0" data-track-index="2" data-volume="1"></audio>, then run lint.`,
   }
@@ -656,11 +733,17 @@ export async function transcribe(input: TranscribeInput): Promise<unknown> {
 
 // ── Clone and design ───────────────────────────────────────────────────────
 
+/** profiles.py _MAX_REF_AUDIO_BYTES; the server answers 413 above it. */
+const MAX_REFERENCE_BYTES = 128 * 1024 * 1024
+
 export type CloneInput = { project: string; reference: string; name: string; language?: string; reference_text?: string; consent?: 'own_voice' | 'speaker_permission' }
 
 export async function cloneVoice(input: CloneInput): Promise<unknown> {
   requireEnv()
   const file = await projectFile(input.project, input.reference, 'reference', new Set([...audioExts, ...videoExts]))
+  if (file.size > MAX_REFERENCE_BYTES) {
+    throw badRequest(`reference is ${Math.round(file.size / 1048576)} MB; VoiceStudio accepts at most 128 MB. Use a clean 10-30 s clip of one speaker instead (trim it with ffmpeg first).`)
+  }
   const name = text(input.name, 'name', 120).trim()
   const language = lang(input.language, 'language')
   const refText = input.reference_text === undefined ? undefined : text(input.reference_text, 'reference_text', 4000)
@@ -739,7 +822,29 @@ export async function designVoice(input: DesignInput): Promise<unknown> {
  * That LLM may be a cloud service, so it is owner-gated. Cloud MT providers
  * (google, deepl, ...) are never allowed.
  */
-export const translationProviders = ['argos', 'nllb', 'llm'] as const
+export const translationProviders = ['nllb', 'argos', 'llm'] as const
+/**
+ * `argos` stays accepted but cannot work on StartOS: its language packs install only
+ * through a loopback-only route (engines.py require_desktop), so the `argos_pack_missing`
+ * error says so. `nllb` (owner installs the weights and accepts the licence) is the default.
+ */
+export const defaultTranslationProvider = 'nllb' as const
+
+/**
+ * The `source_lang` that /dub/upload accepts: a lower-case code from the allow-list in
+ * services/dub_language.py (2-3 letter codes plus cmn-hans, cmn-hant). Regional tags such
+ * as "en-US" are reduced to the primary subtag; auto/und mean "detect" and send nothing.
+ */
+export function serverSourceLang(value: string | undefined | null): string | undefined {
+  if (!value) return undefined
+  const v = value.trim().toLowerCase().replace(/_/g, '-')
+  if (['', 'auto', 'und', 'unknown', 'none'].includes(v)) return undefined
+  if (v === 'zh-yue') return 'yue'
+  const han = /^cmn-han[st]/.exec(v)
+  if (han) return han[0]
+  const primary = v.split('-')[0]
+  return primary === 'cmn' ? 'zh' : primary
+}
 /** `agent` exists in VoiceStudio but is deliberately not exposed. */
 export const translationQualities = ['fast', 'cinematic', 'autofit'] as const
 const dialectCode = /^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8}){0,2}$/
@@ -765,6 +870,7 @@ export type DubInput = {
   source_language?: string
   output_dir?: string
   timing_strategy?: (typeof timingStrategies)[number]
+  keep_background?: boolean
 }
 
 export type DubJob = {
@@ -779,6 +885,7 @@ export type DubJob = {
     translation_instructions?: string
     reflect?: boolean
     auto_glossary?: boolean
+    keep_background?: boolean
   }
   outputs: { kind: DubOutput; path: string; size: number }[]
   warnings: string[]
@@ -829,18 +936,18 @@ export async function submitDub(input: DubInput): Promise<DubJob> {
   const isVideo = videoExts.has(extname(file.abs).toLowerCase())
   const target = lang(input.target_language, 'target_language', false) as string
   if (target.toLowerCase() === 'auto') throw badRequest('target_language must be a concrete language code')
-  const provider = input.translation_provider ?? 'argos'
+  const provider = input.translation_provider ?? defaultTranslationProvider
   if (!translationProviders.includes(provider)) throw badRequest(`translation_provider must be one of ${translationProviders.join(', ')}; cloud providers such as google or deepl are not allowed because they send the text to third parties`)
   const quality = input.translation_quality ?? 'fast'
   if (!translationQualities.includes(quality)) throw badRequest(`translation_quality must be one of ${translationQualities.join(', ')}`)
   if (input.dialect !== undefined && (typeof input.dialect !== 'string' || !dialectCode.test(input.dialect))) throw badRequest('dialect must be a BCP-47 tag such as "es-AR" or "pt-BR"')
   if (input.translation_instructions !== undefined && (typeof input.translation_instructions !== 'string' || input.translation_instructions.length > 5000)) throw badRequest('translation_instructions must be a string of at most 5000 characters')
-  for (const f of ['reflect', 'auto_glossary'] as const) if (input[f] !== undefined && typeof input[f] !== 'boolean') throw badRequest(`${f} must be true or false`)
+  for (const f of ['reflect', 'auto_glossary', 'keep_background'] as const) if (input[f] !== undefined && typeof input[f] !== 'boolean') throw badRequest(`${f} must be true or false`)
   // LLM paths may send the transcript to a cloud LLM; only the owner can allow that. Refuse before anything is uploaded.
   if ((provider === 'llm' || quality !== 'fast') && !llmTranslationAllowed()) {
     throw new ApiError(
       403,
-      'LLM translation (translation_provider "llm", or translation_quality "cinematic" or "autofit") is switched off. It can send the dub transcript to the LLM provider configured in VoiceStudio, which may be a cloud service. The owner must turn on "Allow LLM translation" in the HyperFrames "VoiceStudio Dubbing" action and configure an LLM provider in the VoiceStudio Web UI. Do not ask to bypass this; use translation_provider "argos" or "nllb" with quality "fast" meanwhile.',
+      'LLM translation (translation_provider "llm", or translation_quality "cinematic" or "autofit") is switched off. It can send the dub transcript to the LLM provider configured in VoiceStudio, which may be a cloud service. The owner must turn on "Allow LLM translation" in the HyperFrames "VoiceStudio Dubbing" action and configure an LLM provider in the VoiceStudio Web UI. Do not ask to bypass this; use translation_provider "nllb" with quality "fast" meanwhile.',
       { voicestudio: { code: 'llm_translation_disabled' } },
     )
   }
@@ -853,7 +960,7 @@ export async function submitDub(input: DubInput): Promise<DubJob> {
   if (!timingStrategies.includes(strategy)) throw badRequest(`timing_strategy must be one of ${timingStrategies.join(', ')}`)
   const outputDir = (input.output_dir ?? 'assets/dub').replace(/\\/g, '/').replace(/\/+$/, '')
   const stem = slug(basename(file.abs, extname(file.abs)), 80) || 'dub'
-  const sourceLanguage = lang(input.source_language, 'source_language') ?? null
+  const sourceLanguage = serverSourceLang(lang(input.source_language, 'source_language')) ?? null
   // Validate every destination now so a bad path fails the call, not the job.
   for (const o of outputs) await outputPath(file.root, dubPath(outputDir, stem, target, o), 'output_dir')
   const job: DubJob = {
@@ -873,6 +980,7 @@ export async function submitDub(input: DubInput): Promise<DubJob> {
       ...(input.translation_instructions !== undefined ? { translation_instructions: input.translation_instructions } : {}),
       ...(input.reflect !== undefined ? { reflect: input.reflect } : {}),
       ...(input.auto_glossary !== undefined ? { auto_glossary: input.auto_glossary } : {}),
+      ...(input.keep_background !== undefined ? { keep_background: input.keep_background } : {}),
     },
     outputs: [],
     warnings: [],
@@ -959,19 +1067,21 @@ async function transcribeStream(jobId: string, signal: AbortSignal): Promise<Obj
   return final
 }
 
-async function download(job: DubJob, root: string, kind: DubOutput, jobId: string, target: string, signal: AbortSignal): Promise<void> {
+/** `track` is the lower-case code given to /dub/generate; the server matches tracks case-sensitively. */
+async function download(job: DubJob, root: string, kind: DubOutput, jobId: string, track: string, signal: AbortSignal): Promise<void> {
   const stem = slug(basename(job.request.input, extname(job.request.input)), 80) || 'dub'
-  const relPath = dubPath(job.request.output_dir, stem, target, kind)
+  const relPath = dubPath(job.request.output_dir, stem, track, kind)
+  const keepBg = String(job.request.keep_background !== false)
   const abs = await outputPath(root, relPath, 'output_dir')
   const common = { timeoutMs: 30 * 60_000, signal, retries: 2 }
   await viaTemp(abs, async (partial) => {
     if (kind === 'video') {
       // dub_export.py: synchronous ffmpeg mux of the original with the dubbed track.
-      await send({ ...common, path: `/dub/download/${encodeURIComponent(jobId)}`, query: { include_tracks: target, default_track: target, preserve_bg: 'true', burn_subs: 'false' }, sinkFile: partial })
+      await send({ ...common, path: `/dub/download/${encodeURIComponent(jobId)}`, query: { include_tracks: track, default_track: track, preserve_bg: keepBg, burn_subs: 'false' }, sinkFile: partial })
     } else if (kind === 'audio') {
-      await send({ ...common, path: `/dub/download-audio/${encodeURIComponent(jobId)}`, query: { lang: target, preserve_bg: 'true' }, sinkFile: partial })
+      await send({ ...common, path: `/dub/download-audio/${encodeURIComponent(jobId)}`, query: { lang: track, preserve_bg: keepBg }, sinkFile: partial })
     } else {
-      await send({ ...common, path: `/dub/srt/${encodeURIComponent(jobId)}`, query: { lang: target }, sinkFile: partial })
+      await send({ ...common, path: `/dub/srt/${encodeURIComponent(jobId)}`, query: { lang: track }, sinkFile: partial })
     }
   })
   job.outputs.push({ kind, path: relPath, size: (await stat(abs)).size })
@@ -990,6 +1100,7 @@ async function runDub(job: DubJob): Promise<void> {
     const file = await projectFile(job.project, req.input, 'input', new Set([...audioExts, ...videoExts]))
     const isVideo = videoExts.has(extname(file.abs).toLowerCase())
     const target = req.target_language
+    const track = target.toLowerCase()
     // Resolve the chosen voice before spending GPU time (profile ids are not validated by /dub/generate).
     const voiceId = req.voice === 'clone-original' ? null : (await resolveVoice(req.voice)).id
 
@@ -1003,7 +1114,7 @@ async function runDub(job: DubJob): Promise<void> {
         signal,
         retries: 1,
         // dub_core.py: the file field is literally `video`, audio files are accepted with input_type=audio.
-        form: () => fileForm('video', file.abs, { input_type: isVideo ? 'video' : 'audio', source_lang: req.source_language ?? undefined }),
+        form: () => fileForm('video', file.abs, { input_type: isVideo ? 'video' : 'audio', source_lang: req.source_language ?? undefined, separate_background: req.keep_background === false ? 'false' : undefined }),
       }),
     ) as Obj
     const vsJob = String(up.job_id ?? '')
@@ -1062,12 +1173,12 @@ async function runDub(job: DubJob): Promise<void> {
       await send({
         method: 'POST',
         path: `/dub/generate/${encodeURIComponent(vsJob)}`,
-        timeoutMs: SHORT,
+        timeoutMs: DUB_GENERATE_REQUEST_MS,
         signal,
         retries: 5,
         json: {
           language: target,
-          language_code: target.toLowerCase(),
+          language_code: track,
           timing_strategy: req.timing_strategy,
           ...(voiceId === null ? { voice_match: 'consistent' } : {}),
           segments: source.map((s) => ({
@@ -1089,7 +1200,7 @@ async function runDub(job: DubJob): Promise<void> {
     for (const kind of req.outputs) {
       job.stage = `download ${kind}`
       await persist(job)
-      await download(job, file.root, kind, vsJob, target, signal)
+      await download(job, file.root, kind, vsJob, track, signal)
     }
     job.status = signal.aborted ? 'cancelled' : 'succeeded'
     job.stage = 'done'
