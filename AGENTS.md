@@ -7,7 +7,8 @@ which provides the packaging guide and agent context one level up. If you're rea
 bare clone with no workspace, the full guide is at <https://docs.start9.com/packaging>.
 
 **Start every task at the recipe index** — `../start-technologies/projects/start-sdk/docs/src/recipes.md`
-(or <https://docs.start9.com/packaging/recipes.html>). It maps an intent ("prompt the user to create
+(or <https://docs.start9.com/packaging/recipes.html> when that folder is missing, as it is in a
+cloud session). It maps an intent ("prompt the user to create
 admin credentials", "expose a web UI") to the constructs, the reference pages, and a named production
 package to copy. Find the recipe before you read this package's neighbours: a package you reach by
 grepping may be non-conformant, and the recipe outranks it.
@@ -18,6 +19,15 @@ Keep `README.md` (technical reference for an AI support or administering agent) 
 **Bugs and feature requests are GitHub issues on this repo** — file them as you find them.
 Don't record work in the repo instead: no `TODO.md`, no `NOTES.md`, no `PLAN.md`. What you
 verified, tried, and decided belongs in the commit message and the PR body.
+
+## Commands
+
+```bash
+npm ci && npm run check                       # StartOS package
+cd server && npm ci && npm run check && npm test  # agent API and MCP server
+```
+
+CI builds and signs the `.s9pk`. A local `make` needs a packaging workspace, which cloud sessions do not have.
 
 ## This repo
 
