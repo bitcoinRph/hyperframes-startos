@@ -58,10 +58,13 @@ jobs:
       # The release signer packs only the bundle whose digest is committed in
       # .github/release/signer-pins.json. A change under startos/ without a
       # re-pin would pass here and fail the release, so it fails here instead.
-      - name: Reviewed no-key bundle matches its pin
+      # The release also passes the compressed bundle between jobs as job
+      # outputs, which GitHub caps near 1 MB, so the size check runs here too.
+      - name: Reviewed no-key bundle matches its pin and fits the job outputs
         run: |
           npm run build
           python3 -I -S -B .github/scripts/isolated-signer.py check-bundle
+          GITHUB_OUTPUT="$(mktemp)" python3 -I -S -B .github/scripts/isolated-signer.py export-bundle
         shell: bash
 
       - name: Agent API and MCP server (typecheck, tests, audit)
