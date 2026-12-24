@@ -3,7 +3,7 @@ import { sdk } from '../sdk'
 
 // Optional provider keys the HyperFrames CLI reads from the environment.
 // An empty string means "not configured"; main.ts leaves such variables unset.
-const providersShape = z.object({
+const providersShape = z.looseObject({
   heygenApiKey: z.string().catch(''),
   elevenlabsApiKey: z.string().catch(''),
   geminiApiKey: z.string().catch(''),
@@ -11,7 +11,7 @@ const providersShape = z.object({
   figmaToken: z.string().catch(''),
 })
 
-const renderingShape = z.object({
+const renderingShape = z.looseObject({
   // `auto` lets the CLI weigh cores, memory and frame count.
   workers: z.enum(['auto', '1', '2', '4', '8']).catch('auto'),
   // The CLI reads host RAM, not the container limit, so the operator can force it.
@@ -20,12 +20,12 @@ const renderingShape = z.object({
   maxConcurrentRenders: z.number().int().min(1).max(4).catch(1),
 })
 
-const voicestudioShape = z.object({
+const voicestudioShape = z.looseObject({
   // Owner opt-in: agents may send dub transcripts to the LLM configured in VoiceStudio, which may be a cloud service.
   allowLlmTranslation: z.boolean().catch(false),
 })
 
-const shape = z.object({
+const shape = z.looseObject({
   // Bearer token for the agent API and MCP endpoint; set by the set-api-key action.
   apiKey: z.string().optional().catch(undefined),
   // Basic-auth password for Studio; set by the set-studio-password action.

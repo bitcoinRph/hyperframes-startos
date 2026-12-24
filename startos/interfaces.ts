@@ -3,7 +3,7 @@ import { sdk } from './sdk'
 import { storeJson } from './fileModels/store.json'
 import { apiPort, mcpPath, studioPort, studioUser } from './utils'
 
-// StartOS enforces both credentials at its reverse proxy, so neither Studio
+// StartOS enforces both credentials at its reverse proxy (proxy.auth), so neither Studio
 // (which has no login of its own) nor the API is reachable without them.
 // The API server checks the bearer token a second time itself.
 export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
@@ -15,7 +15,7 @@ export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
   const studioMulti = sdk.MultiHost.of(effects, 'studio')
   const studioOrigin = await studioMulti.bindPort(studioPort, {
     protocol: 'http',
-    addSsl: {
+    proxy: {
       auth: studioPassword
         ? {
             type: 'basic',
@@ -43,7 +43,7 @@ export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
   const apiMulti = sdk.MultiHost.of(effects, 'api')
   const apiOrigin = await apiMulti.bindPort(apiPort, {
     protocol: 'http',
-    addSsl: {
+    proxy: {
       auth: apiKey
         ? { type: 'bearer', tokens: [apiKey], realm: 'HyperFrames API' }
         : null,
