@@ -96,7 +96,7 @@ The bearer-token API is for trusted agents. Project selection and file APIs reje
 
 ## Network Access and Interfaces
 
-| Interface      | Id       | Port | Type | Auth enforced by StartOS proxy (`addSsl.auth`)                           |
+| Interface      | Id       | Port | Type | Auth enforced by StartOS proxy (`proxy.auth`)                           |
 | -------------- | -------- | ---- | ---- | ------------------------------------------------------------------------- |
 | **Studio**     | `studio` | 3002 | ui   | HTTP basic, username `studio`, password from **Set Studio Password**       |
 | **Agent API**  | `api`    | 3100 | api  | Bearer token from **Set API Key**                                          |
@@ -282,6 +282,8 @@ Revision `0.10.42:3` installed on December 14, 2026, but failed during daemon re
 Revision `0.10.42:5` changes only the VoiceStudio client in `server/src/voicestudio.ts` (dub track codes and source language, NLLB default translator, PocketTTS narration with an optional `engine`, error mapping, `keep_background`); the StartOS wiring is unchanged. It has not been installed or verified on a live StartOS box.
 
 Revision `0.10.42:6` changes only `server/package-lock.json`: hono 4.13.23 → 4.13.28, which fixes GHSA-fchq-xxfc-3c5m (low, AWS Lambda adapters only; this server uses `@hono/node-server`). It has not been installed or verified on a live StartOS box.
+
+Revision `0.10.42:7` builds the package with `@start9labs/start-sdk` 5.0.1 (from 2.0.9), which clears the SDK's advisories (cross-spawn, zod, brace-expansion, js-yaml and others). It needs StartOS 0.4.3 or later. The credential gates move from `addSsl.auth` to `proxy.auth` (SDK 4.0.0), with the same basic and bearer rules. VoiceStudio is declared with `sdk.Dependency.optional`, always enabled, as before. It has not been installed or verified on a live StartOS box.
 
 The earlier 0.10.42:2 source allowed generic `run_cli` after a pre-spawn path check. Revision :3 holds that tool instead, and :4 retains the hold.
 

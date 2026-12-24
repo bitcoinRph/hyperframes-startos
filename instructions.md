@@ -79,6 +79,8 @@ Revision `:5` improves the VoiceStudio tools: narration can use VoiceStudio's fa
 
 Revision `:6` updates one server library (hono) to fix a low-severity security advisory. Nothing else changes.
 
+Revision `:7` builds the package with a newer StartOS SDK to fix security advisories. It needs StartOS 0.4.3 or later. Your Studio password and API key work as before.
+
 The packaged HyperFrames CLI moves to 0.10.42. This candidate keeps the same project paths and action IDs, but the agent's generic command tool is held until we can test a file boundary inside StartOS. Use the dedicated tools for project work. Back up your projects and test a restore before updating. After the update, check your projects, keys and prior renders. Renders with large blurs and multi-worker WebM renders are faster, and a long-running render process no longer leaks memory between renders. The dedicated `snapshot` tool can capture a single HTML file, and `check` names compositions that `index.html` does not mount. Studio has a redesigned player scrubber. As always, hosted HeyGen work spends that account's credits.
 
 ## Upgrading to 0.10.29
