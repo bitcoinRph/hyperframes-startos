@@ -83,6 +83,12 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('isolated-signer.py check-bundle', checks)
         self.assertLess(checks.index('npm run build'), checks.index('check-bundle'))
 
+    def test_pr_checks_fail_on_a_bundle_over_the_job_output_budget(self):
+        text = (ROOT/'.github/workflows/build.yml').read_text()
+        checks = text.split('\n  build:\n')[0]
+        self.assertIn('isolated-signer.py export-bundle', checks)
+        self.assertLess(checks.index('npm run build'), checks.index('export-bundle'))
+
     def test_key_dir_never_tracked_or_in_image_context(self):
         ignore = (ROOT/'.dockerignore').read_text().splitlines()
         self.assertEqual([l for l in ignore if l and not l.startswith('#')][0], '*')
